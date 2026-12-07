@@ -1,0 +1,3532 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bangkok Online 3D: Next-Gen MMORPG Edition</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      font-family: 'Kanit', sans-serif;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #070b14;
+      color: #f8fafc;
+    }
+    #threeContainer {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+    #threeContainer canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    #overlayLayer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      overflow: hidden;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.6); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb { background: rgba(245, 158, 11, 0.5); border-radius: 4px; }
+    .mmo-panel {
+      background: linear-gradient(145deg, rgba(15, 23, 42, 0.92), rgba(9, 13, 24, 0.95));
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(10px);
+    }
+    .mmo-slot {
+      background: rgba(30, 41, 59, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      transition: all 0.15s ease;
+    }
+    .mmo-slot:hover {
+      border-color: #fbbf24;
+      background: rgba(51, 65, 85, 0.9);
+      transform: translateY(-1px);
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 8px rgba(245, 158, 11, 0.4); }
+      50% { box-shadow: 0 0 18px rgba(245, 158, 11, 0.95); }
+    }
+    .job-ready-pulse { animation: pulseGlow 1.6s infinite; }
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      20% { transform: translate(-50%, -14px) scale(1.15); }
+      100% { opacity: 0; transform: translate(-50%, -52px) scale(0.95); }
+    }
+    .floating-dmg {
+      position: absolute;
+      font-weight: 800;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.95), 0 0 2px #000;
+      animation: floatUp 1.05s ease-out forwards;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden">
+
+  <!-- 3D WebGL Viewport -->
+  <div id="threeContainer"></div>
+
+  <!-- 3D-Projected Labels, Monster HP Bars & Floating Damage Numbers -->
+  <div id="overlayLayer"></div>
+
+  <!-- TOP-LEFT: Player Status HUD -->
+  <div class="fixed top-3 left-3 z-20 mmo-panel rounded-2xl p-3 w-72 sm:w-80 pointer-events-auto">
+    <div class="flex items-center gap-3">
+      <div id="hudAvatar" class="w-14 h-14 rounded-xl bg-gradient-to-br from-amber-500 to-orange-700 border-2 border-amber-300 flex flex-col items-center justify-center shadow-lg shrink-0 relative">
+        <span id="hudAvatarIcon" class="text-2xl leading-none">🧑</span>
+        <span id="hudLevelBadge" class="absolute -bottom-2 bg-slate-950 border border-amber-400 text-amber-300 text-[11px] font-bold px-2 py-0.2 rounded-full">
+          Lv.1
+        </span>
+      </div>
+
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center justify-between gap-1">
+          <h2 id="hudName" class="text-sm font-bold text-white truncate">นักสู้แห่งบางกอก 3D</h2>
+          <span id="hudMoney" class="text-xs font-semibold text-emerald-400 bg-emerald-950/80 border border-emerald-500/30 px-2 py-0.5 rounded-full shrink-0">
+            ฿ 250
+          </span>
+        </div>
+        <div class="flex items-center gap-1.5 mt-0.5 mb-1.5">
+          <span id="hudJob" class="text-[11px] font-medium px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 truncate">
+            ประชาชนทั่วไป (Novice)
+          </span>
+          <span id="hudStatPointsBadge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-600 text-white animate-bounce cursor-pointer shrink-0" onclick="toggleWindow('statsWindow')">
+            +แต้ม!
+          </span>
+        </div>
+
+        <!-- HP Bar -->
+        <div class="mb-1">
+          <div class="flex justify-between text-[10px] font-medium text-slate-300 mb-0.5">
+            <span>HP</span>
+            <span id="hudHpText">130 / 130</span>
+          </div>
+          <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+            <div id="hudHpBar" class="h-full bg-gradient-to-r from-rose-600 to-red-400 transition-all duration-150" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <!-- SP Bar -->
+        <div class="mb-1">
+          <div class="flex justify-between text-[10px] font-medium text-slate-300 mb-0.5">
+            <span>SP</span>
+            <span id="hudSpText">55 / 55</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+            <div id="hudSpBar" class="h-full bg-gradient-to-r from-sky-600 to-cyan-400 transition-all duration-150" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <!-- EXP Bar -->
+        <div>
+          <div class="flex justify-between text-[10px] font-medium text-amber-200/80 mb-0.5">
+            <span>EXP</span>
+            <span id="hudExpText">0%</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+            <div id="hudExpBar" class="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-150" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- [NEW MMORPG] Combat Power (CP), DPS Meter & Active Buffs -->
+    <div class="mt-2 pt-2 border-t border-slate-800/90 flex items-center justify-between text-[11px]">
+      <div class="flex items-center gap-1.5">
+        <span class="text-amber-400 font-bold">⚔️ CP:</span>
+        <span id="hudCombatPower" class="font-extrabold text-white">120</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span class="text-rose-400 font-bold">🔥 DPS:</span>
+        <span id="hudDpsValue" class="font-bold text-rose-200">0/วิ</span>
+      </div>
+      <div id="hudActiveBuffBadge" class="hidden px-1.5 py-0.2 rounded bg-purple-600/40 border border-purple-400 text-[10px] text-purple-200 font-semibold">
+        ⚡ บัฟทำงาน
+      </div>
+    </div>
+  </div>
+
+  <!-- TOP-CENTER: Current Zone Banner & Controls Hint -->
+  <div class="fixed top-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none flex flex-col items-center">
+    <div class="mmo-panel px-4 py-1.5 rounded-full flex items-center gap-2">
+      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+      <span id="zoneTitleHud" class="text-xs sm:text-sm font-semibold text-amber-300 tracking-wide">
+        โซน 1: ซอยหมู่บ้าน & ตลาดสด (Lv.1-5)
+      </span>
+    </div>
+    <div class="hidden lg:block mt-1 text-[11px] text-slate-200/90 bg-slate-950/70 px-3 py-0.5 rounded-full border border-slate-800">
+      เดิน: WASD / คลิกพื้น • โจมตี: Space • สกิล: [1] [Q] [E] • สัตว์เลี้ยง: [P] • เควสต์: [L]
+    </div>
+  </div>
+
+  <!-- TOP-RIGHT: Mini-Radar, Camera, Auto-Bot & Utility Controls -->
+  <div class="fixed top-3 right-3 z-20 flex flex-col items-end gap-2 pointer-events-auto">
+    <!-- [NEW MMORPG] Mini-Radar Map -->
+    <div class="mmo-panel p-2 rounded-2xl flex items-center gap-2.5 w-48 sm:w-56">
+      <canvas id="miniRadarCanvas" width="64" height="64" class="rounded-xl bg-slate-950 border border-amber-500/40 shrink-0"></canvas>
+      <div class="flex-1 min-w-0 text-[10px]">
+        <div class="font-bold text-amber-300 truncate">📡 เรดาร์พื้นที่ 3D</div>
+        <div class="text-slate-300 flex items-center gap-1 mt-0.5"><span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span> คุณ / สัตว์เลี้ยง</div>
+        <div class="text-slate-300 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500 inline-block"></span> มอนสเตอร์ / บอส</div>
+        <div class="text-slate-300 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-sky-400 inline-block"></span> NPC / วาร์ป</div>
+      </div>
+    </div>
+
+    <div class="mmo-panel p-2 rounded-2xl flex flex-col gap-1.5 w-48 sm:w-56">
+      <div class="flex items-center justify-between px-1">
+        <span class="text-[11px] font-bold text-amber-300">🎮 ระบบควบคุม 3D</span>
+        <div class="flex items-center gap-1">
+          <button id="soundToggleBtn" onclick="toggleSound()" title="เปิด/ปิดเสียง" class="text-xs bg-slate-800 hover:bg-slate-700 px-1.5 py-0.5 rounded text-slate-200 border border-slate-600">
+            🔊
+          </button>
+          <button onclick="saveGame(true)" title="บันทึกเกม" class="text-xs bg-slate-800 hover:bg-slate-700 px-1.5 py-0.5 rounded text-emerald-300 border border-slate-600">
+            💾
+          </button>
+          <button onclick="openResetModal()" title="เริ่มใหม่" class="text-xs bg-slate-800 hover:bg-rose-900/70 px-1.5 py-0.5 rounded text-rose-300 border border-slate-600">
+            🔄
+          </button>
+        </div>
+      </div>
+
+      <!-- Camera Angle & Auto-Battle Toggles -->
+      <div class="grid grid-cols-2 gap-1.5">
+        <button id="camModeBtn" onclick="toggleCameraMode()" class="bg-slate-800 hover:bg-slate-700 border border-sky-500/40 text-sky-300 text-[11px] font-semibold py-1.5 px-2 rounded-xl flex items-center justify-center gap-1">
+          <span>🎥</span> <span id="camModeLabel">มุมมองเฉียง</span>
+        </button>
+        <button id="autoBotBtn" onclick="toggleAutoBot()" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-300 text-[11px] font-semibold py-1.5 px-2 rounded-xl flex items-center justify-center gap-1">
+          <span>🤖</span> <span id="autoBotLabel">บอท: ปิด</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Quick Quest / Objective Tracker -->
+    <div class="mmo-panel p-2.5 rounded-xl w-48 sm:w-56 text-xs">
+      <div class="flex items-center justify-between mb-1">
+        <div class="font-bold text-amber-400 flex items-center gap-1">
+          <span>📜</span> <span>ภารกิจปัจจุบัน</span>
+        </div>
+        <button onclick="toggleWindow('dailyQuestWindow')" class="text-[10px] bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 px-1.5 py-0.5 rounded border border-amber-500/40">
+          เควสต์รายวัน [L]
+        </button>
+      </div>
+      <p id="questText" class="text-slate-200 text-[11px] leading-relaxed">
+        เก็บเลเวลให้ถึง <span class="text-amber-300 font-bold">Lv.5</span> เพื่อปลดล็อก <span class="text-emerald-300 font-bold">เปลี่ยนอาชีพ</span>!
+      </p>
+    </div>
+  </div>
+
+  <!-- Toast / System Notification Feed (Bottom-Left above hotbar) -->
+  <div id="combatLog" class="fixed bottom-24 left-3 z-10 w-64 sm:w-80 max-h-28 overflow-hidden flex flex-col justify-end gap-1 pointer-events-none text-xs">
+  </div>
+
+  <!-- BOTTOM: MMORPG Action Hotbar & Menu Dock -->
+  <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 mmo-panel px-2 sm:px-3 py-2 rounded-2xl flex items-center gap-1 sm:gap-1.5 pointer-events-auto max-w-[99vw] overflow-x-auto">
+    <button onclick="triggerManualAttack()" class="mmo-slot w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex flex-col items-center justify-center relative shrink-0" title="โจมตีปกติ (Space)">
+      <span class="text-lg sm:text-xl">⚔️</span>
+      <span class="text-[9px] text-slate-300 font-medium">ตี [Space]</span>
+    </button>
+
+    <button id="skillBtn" onclick="useClassSkill()" class="mmo-slot w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex flex-col items-center justify-center relative overflow-hidden shrink-0" title="สกิลอาชีพ (ปุ่ม 1)">
+      <span id="skillIcon" class="text-lg sm:text-xl">🩴</span>
+      <span id="skillLabel" class="text-[9px] text-amber-300 font-medium truncate max-w-[44px]">สกิล [1]</span>
+      <div id="skillCooldownOverlay" class="hidden absolute inset-0 bg-slate-950/85 flex items-center justify-center text-xs font-bold text-white">
+        0s
+      </div>
+    </button>
+
+    <!-- [NEW MMORPG] Extra Skill [Q]: Spirit Overdrive Buff -->
+    <button onclick="useExtraSkill('overdrive')" class="mmo-slot w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex flex-col items-center justify-center relative overflow-hidden shrink-0" title="ปลุกพลังจิตวิญญาณบางกอก (ปุ่ม Q) - เพิ่ม ATK/ASPD 8 วิ">
+      <span class="text-lg sm:text-xl">🔥</span>
+      <span class="text-[9px] text-orange-300 font-medium">บัฟ [Q]</span>
+      <div id="qSkillCdOverlay" class="hidden absolute inset-0 bg-slate-950/85 flex items-center justify-center text-xs font-bold text-white">0s</div>
+    </button>
+
+    <!-- [NEW MMORPG] Extra Skill [E]: Meteor Smash AoE -->
+    <button onclick="useExtraSkill('meteor')" class="mmo-slot w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex flex-col items-center justify-center relative overflow-hidden shrink-0" title="อัสนีบาตถล่มกรุง (ปุ่ม E) - โจมตีวงกว้างรุนแรง">
+      <span class="text-lg sm:text-xl">☄️</span>
+      <span class="text-[9px] text-purple-300 font-medium">ท่าใหญ่ [E]</span>
+      <div id="eSkillCdOverlay" class="hidden absolute inset-0 bg-slate-950/85 flex items-center justify-center text-xs font-bold text-white">0s</div>
+    </button>
+
+    <button onclick="useConsumable('hp_pot')" class="mmo-slot w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex flex-col items-center justify-center relative shrink-0" title="ลูกชิ้นปิ้ง ฟื้นฟู HP (ปุ่ม 2)">
+      <span class="text-lg sm:text-xl">🍢</span>
+      <span class="text-[9px] text-rose-300 font-medium">+HP [2]</span>
+      <span id="hpPotCount" class="absolute top-0.5 right-1 text-[10px] font-bold text-white bg-slate-900/90 px-1 rounded">4</span>
+    </button>
+
+    <button onclick="useConsumable('sp_pot')" class="mmo-slot w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex flex-col items-center justify-center relative shrink-0" title="ชาเย็น ฟื้นฟู SP (ปุ่ม 3)">
+      <span class="text-lg sm:text-xl">🧋</span>
+      <span class="text-[9px] text-sky-300 font-medium">+SP [3]</span>
+      <span id="spPotCount" class="absolute top-0.5 right-1 text-[10px] font-bold text-white bg-slate-900/90 px-1 rounded">2</span>
+    </button>
+
+    <div class="h-8 w-[1px] bg-slate-700 mx-0.5 shrink-0"></div>
+
+    <button onclick="toggleWindow('statsWindow')" class="mmo-slot px-2 sm:px-2.5 h-11 sm:h-12 rounded-xl flex flex-col items-center justify-center relative shrink-0">
+      <span class="text-base sm:text-lg">📊</span>
+      <span class="text-[10px] font-medium text-slate-200">สเตตัส [C]</span>
+      <span id="menuStatDot" class="hidden absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-500 border border-white"></span>
+    </button>
+
+    <button onclick="toggleWindow('inventoryWindow')" class="mmo-slot px-2 sm:px-2.5 h-11 sm:h-12 rounded-xl flex flex-col items-center justify-center shrink-0">
+      <span class="text-base sm:text-lg">🎒</span>
+      <span class="text-[10px] font-medium text-slate-200">กระเป๋า/ปีก [I]</span>
+    </button>
+
+    <!-- [NEW MMORPG] Pet & Title Menu -->
+    <button onclick="toggleWindow('petWindow')" class="mmo-slot px-2 sm:px-2.5 h-11 sm:h-12 rounded-xl flex flex-col items-center justify-center shrink-0">
+      <span class="text-base sm:text-lg">🐾</span>
+      <span class="text-[10px] font-medium text-pink-300">สัตว์เลี้ยง [P]</span>
+    </button>
+
+    <button id="jobMenuBtn" onclick="toggleWindow('jobWindow')" class="mmo-slot px-2 sm:px-2.5 h-11 sm:h-12 rounded-xl flex flex-col items-center justify-center relative shrink-0">
+      <span class="text-base sm:text-lg">👑</span>
+      <span class="text-[10px] font-medium text-amber-300">อาชีพ [J]</span>
+    </button>
+
+    <button onclick="toggleWindow('shopWindow')" class="mmo-slot px-2 sm:px-2.5 h-11 sm:h-12 rounded-xl flex flex-col items-center justify-center shrink-0">
+      <span class="text-base sm:text-lg">🏪</span>
+      <span class="text-[10px] font-medium text-emerald-300">ร้าน/ตีบวก [B]</span>
+    </button>
+
+    <button onclick="toggleWindow('dailyQuestWindow')" class="mmo-slot px-2 sm:px-2.5 h-11 sm:h-12 rounded-xl flex flex-col items-center justify-center relative shrink-0">
+      <span class="text-base sm:text-lg">🎁</span>
+      <span class="text-[10px] font-medium text-purple-300">เควสต์ [L]</span>
+      <span id="questReadyDot" class="hidden absolute -top-1 -right-1 w-3 h-3 rounded-full bg-emerald-400 border border-white"></span>
+    </button>
+
+    <button onclick="toggleWindow('mapWindow')" class="mmo-slot px-2 sm:px-2.5 h-11 sm:h-12 rounded-xl flex flex-col items-center justify-center shrink-0">
+      <span class="text-base sm:text-lg">🛵</span>
+      <span class="text-[10px] font-medium text-sky-300">วินวาร์ป [M]</span>
+    </button>
+  </div>
+
+  <!-- ================= MODAL WINDOWS ================= -->
+
+  <!-- 1. STATS WINDOW [C] -->
+  <div id="statsWindow" class="hidden fixed inset-0 z-30 bg-black/55 flex items-center justify-center p-4">
+    <div class="mmo-panel rounded-2xl w-full max-w-md p-5 relative">
+      <div class="flex justify-between items-center border-b border-slate-700 pb-3 mb-4">
+        <h3 class="text-lg font-bold text-amber-300 flex items-center gap-2">
+          <span>📊</span> ค่าสถานะตัวละคร (Stats)
+        </h3>
+        <button onclick="toggleWindow('statsWindow')" class="text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+
+      <div class="flex justify-between items-center bg-slate-900/90 border border-amber-500/30 rounded-xl p-3 mb-4">
+        <span class="text-sm text-slate-300">แต้มอัปเกรดคงเหลือ (Stat Points):</span>
+        <span id="statPointsValue" class="text-xl font-extrabold text-amber-400">0</span>
+      </div>
+
+      <div id="statsList" class="space-y-2.5 mb-4"></div>
+
+      <div class="grid grid-cols-2 gap-2 bg-slate-900/70 p-3 rounded-xl border border-slate-800 text-xs">
+        <div class="flex justify-between"><span class="text-slate-400">พลังโจมตี (ATK):</span> <span id="derivedAtk" class="font-bold text-rose-300">15</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">พลังเวทย์ (MATK):</span> <span id="derivedMatk" class="font-bold text-sky-300">10</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">พลังป้องกัน (DEF):</span> <span id="derivedDef" class="font-bold text-emerald-300">5</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">คริติคอล (CRIT):</span> <span id="derivedCrit" class="font-bold text-amber-300">5%</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">ความเร็วตี (ASPD):</span> <span id="derivedAspd" class="font-bold text-purple-300">1.0/วิ</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">โบนัสดรอป/เงิน:</span> <span id="derivedLuk" class="font-bold text-yellow-300">+0%</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. INVENTORY & 3D EQUIPMENT + WINGS WINDOW [I] -->
+  <div id="inventoryWindow" class="hidden fixed inset-0 z-30 bg-black/55 flex items-center justify-center p-4">
+    <div class="mmo-panel rounded-2xl w-full max-w-xl p-5 relative max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b border-slate-700 pb-3 mb-4">
+        <h3 class="text-lg font-bold text-amber-300 flex items-center gap-2">
+          <span>🎒</span> กระเป๋า & ชุดสวมใส่ 3D (อาวุธ เกราะ และปีกแฟชั่น)
+        </h3>
+        <button onclick="toggleWindow('inventoryWindow')" class="text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+
+      <div class="mb-4">
+        <div class="text-xs font-semibold text-slate-400 mb-2">อุปกรณ์ที่สวมใส่อยู่บนตัวละคร 3D (คลิกเพื่อถอด)</div>
+        <div class="grid grid-cols-5 gap-2" id="equippedSlots"></div>
+      </div>
+
+      <div>
+        <div class="flex justify-between items-center mb-2">
+          <span class="text-xs font-semibold text-slate-400">ไอเทมในกระเป๋า (คลิกเพื่อใช้ / สวมใส่)</span>
+          <span id="bagCountText" class="text-xs text-slate-400">0 ช่อง</span>
+        </div>
+        <div id="inventoryGrid" class="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-60 overflow-y-auto p-1"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. JOB CHANGE WINDOW [J] -->
+  <div id="jobWindow" class="hidden fixed inset-0 z-30 bg-black/60 flex items-center justify-center p-4">
+    <div class="mmo-panel rounded-2xl w-full max-w-2xl p-5 relative max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b border-slate-700 pb-3 mb-3">
+        <div>
+          <h3 class="text-lg font-bold text-amber-300 flex items-center gap-2">
+            <span>👑</span> สมาคมเปลี่ยนอาชีพแห่งบางกอก (Job Change)
+          </h3>
+          <p class="text-xs text-slate-400">เมื่อถึงเลเวล 5 สามารถเลือกสายอาชีพ พร้อมเปลี่ยนรูปลักษณ์และสกิล 3D!</p>
+        </div>
+        <button onclick="toggleWindow('jobWindow')" class="text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+
+      <div id="jobRequirementBanner" class="mb-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/40 text-xs text-amber-200">
+        สถานะของคุณ: <span id="jobCurrentStatus" class="font-bold"></span>
+      </div>
+
+      <div id="jobCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+    </div>
+  </div>
+
+  <!-- 4. SHOP & BLACKSMITH UPGRADE WINDOW [B] -->
+  <div id="shopWindow" class="hidden fixed inset-0 z-30 bg-black/60 flex items-center justify-center p-4">
+    <div class="mmo-panel rounded-2xl w-full max-w-2xl p-5 relative max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b border-slate-700 pb-3 mb-3">
+        <div class="flex items-center gap-2">
+          <span class="text-2xl">🏪</span>
+          <div>
+            <h3 class="text-lg font-bold text-emerald-300">ร้านสะดวกซื้อ & ช่างซ่อมปากซอย</h3>
+            <p class="text-xs text-slate-400">ซื้อไอเทมฟื้นฟู, อาวุธชุดเกราะ 3D, ปีกแฟชั่น และตีบวกอาวุธ (+1 ถึง +10)</p>
+          </div>
+        </div>
+        <button onclick="toggleWindow('shopWindow')" class="text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+
+      <div class="bg-slate-900/90 border border-amber-500/30 rounded-xl p-3.5 mb-4">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-sm font-bold text-amber-300">🔨 ช่างตีบวกอาวุธ (Upgrade Weapon)</span>
+          <span id="shopMoneyDisplay" class="text-xs font-bold text-emerald-400">เงินของคุณ: ฿ 250</span>
+        </div>
+        <div id="upgradeSection" class="flex items-center justify-between gap-3 bg-slate-950/70 p-3 rounded-lg border border-slate-800"></div>
+      </div>
+
+      <div class="text-xs font-semibold text-slate-300 mb-2">สินค้าวางจำหน่าย</div>
+      <div id="shopItemsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+    </div>
+  </div>
+
+  <!-- 5. MAP / WIN MOTORCYCLE FAST TRAVEL [M] -->
+  <div id="mapWindow" class="hidden fixed inset-0 z-30 bg-black/60 flex items-center justify-center p-4">
+    <div class="mmo-panel rounded-2xl w-full max-w-lg p-5 relative">
+      <div class="flex justify-between items-center border-b border-slate-700 pb-3 mb-3">
+        <div class="flex items-center gap-2">
+          <span class="text-2xl">🛵</span>
+          <div>
+            <h3 class="text-lg font-bold text-sky-300">วินมอเตอร์ไซค์รับจ้าง (เลือกแผนที่ 3D)</h3>
+            <p class="text-xs text-slate-400">"ไปไหนดีครับลูกพี่? เลือกโซนเก็บเลเวลในกรุงเทพฯ ได้เลย!"</p>
+          </div>
+        </div>
+        <button onclick="toggleWindow('mapWindow')" class="text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+
+      <div id="zoneCardsList" class="space-y-3"></div>
+    </div>
+  </div>
+
+  <!-- 6. [NEW MMORPG] PET COMPANION & TITLES WINDOW [P] -->
+  <div id="petWindow" class="hidden fixed inset-0 z-30 bg-black/60 flex items-center justify-center p-4">
+    <div class="mmo-panel rounded-2xl w-full max-w-2xl p-5 relative max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b border-slate-700 pb-3 mb-3">
+        <div>
+          <h3 class="text-lg font-bold text-pink-300 flex items-center gap-2">
+            <span>🐾</span> สัตว์เลี้ยงคู่ใจ 3D & ฉายาประจำตัว (Pets & Titles)
+          </h3>
+          <p class="text-xs text-slate-400">สัตว์เลี้ยงจะเดินตามในฉาก 3D เพิ่มสเตตัส และช่วยเก็บไอเทม/เงินให้อัตโนมัติ!</p>
+        </div>
+        <button onclick="toggleWindow('petWindow')" class="text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+
+      <div class="text-xs font-bold text-amber-300 mb-2">เลือกสัตว์เลี้ยง 3D (ติดตามตัวละคร)</div>
+      <div id="petCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5"></div>
+
+      <div class="text-xs font-bold text-sky-300 mb-2">เลือกฉายาแสดงบนหัวตัวละคร 3D (เพิ่มโบนัสสเตตัส)</div>
+      <div id="titleCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+    </div>
+  </div>
+
+  <!-- 7. [NEW MMORPG] DAILY QUESTS & ACHIEVEMENTS WINDOW [L] -->
+  <div id="dailyQuestWindow" class="hidden fixed inset-0 z-30 bg-black/60 flex items-center justify-center p-4">
+    <div class="mmo-panel rounded-2xl w-full max-w-lg p-5 relative max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b border-slate-700 pb-3 mb-3">
+        <div>
+          <h3 class="text-lg font-bold text-purple-300 flex items-center gap-2">
+            <span>🎁</span> ภารกิจ MMORPG & รางวัลความสำเร็จ
+          </h3>
+          <p class="text-xs text-slate-400">ทำภารกิจให้สำเร็จเพื่อรับเงินรางวัล EXP และปลดล็อกฉายาพิเศษ!</p>
+        </div>
+        <button onclick="toggleWindow('dailyQuestWindow')" class="text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+
+      <div id="dailyQuestsList" class="space-y-3"></div>
+    </div>
+  </div>
+
+  <!-- 8. RESET CONFIRM MODAL -->
+  <div id="resetModal" class="hidden fixed inset-0 z-40 bg-black/70 flex items-center justify-center p-4">
+    <div class="mmo-panel rounded-2xl w-full max-w-sm p-5 text-center">
+      <div class="text-3xl mb-2">⚠️</div>
+      <h3 class="text-lg font-bold text-white mb-1">เริ่มเล่นใหม่ตั้งแต่ต้น?</h3>
+      <p class="text-xs text-slate-300 mb-4">ข้อมูลตัวละคร เลเวล และไอเทมที่บันทึกไว้ในเครื่องจะถูกรีเซ็ตเป็นเลเวล 1</p>
+      <div class="flex gap-2 justify-center">
+        <button onclick="closeResetModal()" class="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-semibold text-white">ยกเลิก</button>
+        <button onclick="confirmResetGame()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white">รีเซ็ตข้อมูล</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. WEB AUDIO SYNTHESIZER (Retro MMO Sound Effects)
+    // =========================================================================
+    class SoundFX {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+      init() {
+        if (!this.ctx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) this.ctx = new AudioContext();
+        }
+      }
+      play(type) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        if (type === 'hit') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(220, now);
+          osc.frequency.exponentialRampToValueAtTime(65, now + 0.12);
+          gain.gain.setValueAtTime(0.22, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        } else if (type === 'crit') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(480, now);
+          osc.frequency.exponentialRampToValueAtTime(110, now + 0.18);
+          gain.gain.setValueAtTime(0.28, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
+          osc.start(now);
+          osc.stop(now + 0.18);
+        } else if (type === 'skill') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(300, now);
+          osc.frequency.exponentialRampToValueAtTime(880, now + 0.25);
+          gain.gain.setValueAtTime(0.25, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+          osc.start(now);
+          osc.stop(now + 0.25);
+        } else if (type === 'coin') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(987.77, now);
+          osc.frequency.setValueAtTime(1318.51, now + 0.07);
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+          osc.start(now);
+          osc.stop(now + 0.2);
+        } else if (type === 'levelup') {
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((freq, idx) => {
+            const o = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            o.type = 'triangle';
+            o.frequency.setValueAtTime(freq, now + idx * 0.09);
+            g.gain.setValueAtTime(0.2, now + idx * 0.09);
+            g.gain.exponentialRampToValueAtTime(0.01, now + idx * 0.09 + 0.25);
+            o.connect(g);
+            g.connect(this.ctx.destination);
+            o.start(now + idx * 0.09);
+            o.stop(now + idx * 0.09 + 0.25);
+          });
+        } else if (type === 'heal') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(440, now);
+          osc.frequency.linearRampToValueAtTime(660, now + 0.18);
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+          osc.start(now);
+          osc.stop(now + 0.2);
+        }
+      }
+    }
+    const sfx = new SoundFX();
+
+    function toggleSound() {
+      sfx.muted = !sfx.muted;
+      document.getElementById('soundToggleBtn').textContent = sfx.muted ? '🔇' : '🔊';
+    }
+
+    // =========================================================================
+    // 2. GAME DATABASE (Original + Additive MMORPG Wings, Pets, Titles, Quests)
+    // =========================================================================
+    const JOBS = {
+      novice: {
+        id: 'novice',
+        name: 'ประชาชนทั่วไป (Novice)',
+        shortName: 'Novice',
+        icon: '🧑',
+        color: '#f59e0b',
+        outfitHex: 0x3b82f6,
+        hatType: 'none',
+        desc: 'ชาวบางกอกผู้เริ่มต้นออกผจญภัย เก็บเลเวลให้ถึง Lv.5 เพื่อเปลี่ยนอาชีพ',
+        skill: { name: 'ปารองเท้าแตะ', icon: '🩴', spCost: 8, cooldown: 3.0, desc: 'ปารองเท้าใส่เป้าหมาย สร้างความเสียหาย 160%' },
+        bonus: 'สมดุลทุกด้าน'
+      },
+      brawler: {
+        id: 'brawler',
+        name: 'นักเลงเจ้าถิ่น (Brawler)',
+        shortName: 'นักเลงเจ้าถิ่น',
+        icon: '🥊',
+        color: '#ef4444',
+        outfitHex: 0xdc2626,
+        hatType: 'bandana',
+        desc: 'สายแทงก์และบู๊ระยะประชิด พลังโจมตีกายภาพและพลังชีวิตสูงมาก',
+        skill: { name: 'พายุหมัดซอยเปลี่ยว', icon: '💥', spCost: 15, cooldown: 4.5, desc: 'ทุบพื้นระเบิดพลัง 3D รอบตัว สร้างดาเมจ 240% + สตั๊น 2 วินาที' },
+        bonus: 'HP สูงสุด +25%, พลังโจมตี +15%'
+      },
+      speedster: {
+        id: 'speedster',
+        name: 'ไรเดอร์วินซิ่ง (Speedster)',
+        shortName: 'ไรเดอร์วินซิ่ง',
+        icon: '🏍️',
+        color: '#f97316',
+        outfitHex: 0xea580c,
+        hatType: 'helmet',
+        desc: 'เจ้าแห่งความเร็วในซอยลึก สวมหมวกกันน็อกเต็มใบ ตีรัวและเดินไวมาก',
+        skill: { name: 'พุ่งชนทะลุซอย', icon: '⚡', spCost: 14, cooldown: 3.5, desc: 'พุ่งทะยานเข้าประชิดศัตรูและโจมตี 3 ครั้งซ้อน (รวม 270%)' },
+        bonus: 'ความเร็วเดิน +25%, โจมตีไว +25%, คริติคอล +10%'
+      },
+      merchant: {
+        id: 'merchant',
+        name: 'เจ้าสัวสายเปย์ (Merchant)',
+        shortName: 'เจ้าสัวสายเปย์',
+        icon: '💰',
+        color: '#eab308',
+        outfitHex: 0xca8a04,
+        hatType: 'crown',
+        desc: 'นักธุรกิจหนุ่มผู้มั่งคั่ง ดรอปเงินเยอะกว่าปกติ ใช้เงินฟาดหัวศัตรูได้!',
+        skill: { name: 'เปย์หนักจัดเต็ม', icon: '💸', spCost: 12, cooldown: 3.0, desc: 'โปรยแบงก์พัน 3D ใส่ศัตรูรอบตัว (ใช้เงิน 15 บาท) ดาเมจ 320%' },
+        bonus: 'ดรอปเงิน +50%, โอกาสดรอปไอเทม +20%'
+      },
+      mystic: {
+        id: 'mystic',
+        name: 'จอมขมังเวทย์ (Mystic)',
+        shortName: 'จอมขมังเวทย์',
+        icon: '🧿',
+        color: '#a855f7',
+        outfitHex: 0x7e22ce,
+        hatType: 'wizard',
+        desc: 'ผู้เชี่ยวชาญไสยขาวและคาถาอาคม โจมตีเวทย์วงกว้างพร้อมฟื้นฟู HP',
+        skill: { name: 'ข้าวสารเสก & น้ำมนต์', icon: '✨', spCost: 18, cooldown: 4.0, desc: 'ร่ายวงเวทย์ปัดเป่า 3D โจมตีวงกว้าง 250% และฟื้นฟู HP 25%' },
+        bonus: 'พลังเวทย์ +30%, SP สูงสุด +30%'
+      }
+    };
+
+    const ITEM_DB = {
+      hp_pot: { id: 'hp_pot', name: 'ลูกชิ้นปิ้ง', type: 'consumable', icon: '🍢', desc: 'ฟื้นฟู HP 90 หน่วย', healHp: 90, price: 25 },
+      sp_pot: { id: 'sp_pot', name: 'ชาเย็นโบราณ', type: 'consumable', icon: '🧋', desc: 'ฟื้นฟู SP 50 หน่วย', healSp: 50, price: 30 },
+      hi_hp_pot: { id: 'hi_hp_pot', name: 'ข้าวผัดกะเพราไข่ดาว', type: 'consumable', icon: '🍛', desc: 'ฟื้นฟู HP 250 หน่วย', healHp: 250, price: 75 },
+
+      // Weapons (visual3d determines 3D mesh shape)
+      wood_plank: { id: 'wood_plank', name: 'ไม้หน้าสาม', type: 'weapon', visual3d: 'plank', icon: '🪵', desc: 'อาวุธคลาสสิกประจำซอย', atk: 8, matk: 2, price: 80 },
+      iron_pipe: { id: 'iron_pipe', name: 'แป๊บเหล็กชุบโครเมียม', type: 'weapon', visual3d: 'pipe', icon: '🔧', desc: 'หนักแน่น ตีแรงสะใจ', atk: 18, matk: 4, price: 280 },
+      briefcase: { id: 'briefcase', name: 'กระเป๋าเจมส์บอนด์ทองคำ', type: 'weapon', visual3d: 'briefcase', icon: '💼', desc: 'อัดแน่นด้วยธนบัตรและพลังเวทย์', atk: 24, matk: 26, luk: 6, price: 650 },
+      holy_staff: { id: 'holy_staff', name: 'ไม้เท้าสายสิญจน์ศักดิ์สิทธิ์', type: 'weapon', visual3d: 'staff', icon: '🪄', desc: 'ปลุกเสกโดยเกจิชื่อดัง', atk: 16, matk: 34, int: 6, price: 700 },
+
+      // Armors (colorHex changes 3D torso/vest color)
+      white_shirt: { id: 'white_shirt', name: 'เสื้อยืดตราห่านคู่', type: 'armor', colorHex: 0xf8fafc, icon: '👕', desc: 'ระบายอากาศดีเยี่ยมในอากาศร้อน', def: 4, hp: 30, price: 60 },
+      win_vest: { id: 'win_vest', name: 'เสื้อกั๊กวินมอเตอร์ไซค์', type: 'armor', colorHex: 0xf97316, icon: '🦺', desc: 'เสื้อวินสีส้มสะท้อนแสง เพิ่มพลังป้องกัน', def: 11, hp: 80, agi: 3, price: 320 },
+      bullet_suit: { id: 'bullet_suit', name: 'สูทเจ้าพ่อเยาวราช', type: 'armor', colorHex: 0x1e293b, icon: '🤵', desc: 'หรูหรา ป้องกันสูงมาก', def: 22, hp: 160, str: 4, price: 850 },
+
+      // Shoes
+      changdao: { id: 'changdao', name: 'รองเท้าแตะช้างดาว', type: 'shoes', colorHex: 0x38bdf8, icon: '🩴', desc: 'เบา คล่องตัว หนีหมาปากซอยได้ไว', def: 2, agi: 3, speed: 2.2, price: 70 },
+      riding_boots: { id: 'riding_boots', name: 'รองเท้าบูทซิ่งสายฟ้า', type: 'shoes', colorHex: 0xef4444, icon: '👢', desc: 'เพิ่มความเร็วและหลบหลีก', def: 7, agi: 7, speed: 4.0, price: 420 },
+
+      // Accessories
+      amulet: { id: 'amulet', name: 'ตะกรุดหลวงพ่อคง', type: 'accessory', icon: '🧿', desc: 'แคล้วคลาดปลอดภัย โชคลาภไหลมา', def: 5, luk: 6, crit: 5, price: 450 },
+      gold_chain: { id: 'gold_chain', name: 'สร้อยคอทองคำ 5 บาท', type: 'accessory', icon: '📿', desc: 'เสริมบารมีทุกค่าสถานะ', str: 4, int: 4, luk: 5, price: 900 },
+
+      // [NEW MMORPG] Fashion & Stat Wings (3D Back Slot)
+      angel_wings: { id: 'angel_wings', name: 'ปีกเทพธิดาบางกอก', type: 'wings', wingStyle: 'angel', wingColor: 0xf8fafc, emissiveColor: 0x38bdf8, icon: '🕊️', desc: 'ปีกขนนกสีขาวเรืองแสง สง่างามระดับตำนาน', atk: 12, matk: 12, def: 8, speed: 1.5, price: 550 },
+      cyber_wings: { id: 'cyber_wings', name: 'ปีกจักรกลไซเบอร์สยาม', type: 'wings', wingStyle: 'cyber', wingColor: 0x06b6d4, emissiveColor: 0x0284c7, icon: '🦋', desc: 'ปีกพลังงานนีออนแห่งอนาคต เพิ่มความเร็วและคริติคอล', atk: 18, agi: 6, crit: 8, speed: 2.5, price: 950 },
+      naga_wings: { id: 'naga_wings', name: 'ปีกพญานาคอัคคีทองคำ', type: 'wings', wingStyle: 'dragon', wingColor: 0xf59e0b, emissiveColor: 0xdc2626, icon: '🐉', desc: 'ปีกเพลิงพญานาคสุดอลังการ พลังโจมตีมหาศาล', atk: 28, matk: 28, def: 15, hp: 180, price: 1500 }
+    };
+
+    const SHOP_STOCK = [
+      'hp_pot', 'sp_pot', 'hi_hp_pot',
+      'wood_plank', 'white_shirt', 'changdao',
+      'iron_pipe', 'win_vest', 'riding_boots',
+      'amulet', 'angel_wings', 'briefcase', 'holy_staff',
+      'bullet_suit', 'gold_chain', 'cyber_wings', 'naga_wings'
+    ];
+
+    // [NEW MMORPG] 3D Pets Database
+    const PET_DB = {
+      shiba: {
+        id: 'shiba', name: 'น้องชิบะผู้ซื่อสัตย์', icon: '🐕', price: 0, colorHex: 0xf59e0b, petType: 'dog',
+        bonusText: 'ATK +8, เก็บของอัตโนมัติ (ฟรีเริ่มต้น)', atk: 8, luk: 3
+      },
+      orange_cat: {
+        id: 'orange_cat', name: 'แมวส้มเจ้าถิ่นซอยลึก', icon: '🐈', price: 350, colorHex: 0xf97316, petType: 'cat',
+        bonusText: 'CRIT +8%, AGI +5, เก็บของอัตโนมัติ', crit: 8, agi: 5
+      },
+      golden_dragon: {
+        id: 'golden_dragon', name: 'ลูกมังกรทองเยาวราช', icon: '🐲', price: 1200, colorHex: 0xfacc15, petType: 'dragon',
+        bonusText: 'ATK +25, MATK +25, ดรอปเงิน +25%', atk: 25, matk: 25, moneyBonus: 25
+      }
+    };
+
+    // [NEW MMORPG] Titles Database
+    const TITLE_DB = {
+      rookie: { id: 'rookie', name: 'วัยรุ่นสร้างตัว', color: '#94a3b8', bonusText: 'HP +30', hp: 30, unlockText: 'ปลดล็อกเริ่มต้น' },
+      soi_king: { id: 'soi_king', name: 'เจ้าพ่อปากซอย', color: '#f59e0b', bonusText: 'ATK +12, DEF +5', atk: 12, def: 5, unlockText: 'กำจัดมอนสเตอร์ครบ 10 ตัว' },
+      rich_kid: { id: 'rich_kid', name: 'เศรษฐีบางกอก', color: '#34d399', bonusText: 'ดรอปเงิน +20%, LUK +5', moneyBonus: 20, luk: 5, unlockText: 'มีเงินสะสมครบ 1,000 บาท' },
+      boss_slayer: { id: 'boss_slayer', name: 'ผู้พิชิตแห่งสยาม', color: '#f43f5e', bonusText: 'ATK +22, MATK +22, CRIT +6%', atk: 22, matk: 22, crit: 6, unlockText: 'อัปเลเวลถึง Lv.8' }
+    };
+
+    // [NEW MMORPG] Daily Quests Database
+    const QUEST_DB = [
+      { id: 'q_kill_10', title: 'กวาดล้างมอนสเตอร์ประจำวัน', desc: 'กำจัดมอนสเตอร์ใดก็ได้ 10 ตัว', target: 10, type: 'kills', rewardMoney: 250, rewardExp: 180, unlockTitle: 'soi_king' },
+      { id: 'q_rich_1000', title: 'นักธุรกิจมือทอง', desc: 'สะสมเงินในตัวให้ครบ 1,000 บาท', target: 1000, type: 'money', rewardMoney: 400, rewardExp: 300, unlockTitle: 'rich_kid' },
+      { id: 'q_level_8', title: 'ยอดฝีมือแห่งกรุงเทพฯ', desc: 'พัฒนาตัวละครให้ถึงเลเวล 8', target: 8, type: 'level', rewardMoney: 800, rewardExp: 650, unlockTitle: 'boss_slayer' }
+    ];
+
+    // 3D World Coordinates: X in [-35, 35], Z in [-22, 22]
+    const ZONES = [
+      {
+        id: 0,
+        name: 'โซน 1: ซอยหมู่บ้าน & ตลาดสด',
+        levelRec: 'Lv. 1 - 5',
+        theme: 'soi',
+        skyColor: 0x7dd3fc,
+        fogColor: 0xbae6fd,
+        ambientIntensity: 0.78,
+        dirLightColor: 0xfffbeb,
+        dirLightIntensity: 1.05,
+        roadColor: 0x334155,
+        sidewalkColor: 0x94a3b8,
+        desc: 'ซอยบ้านเกิด 3D เต็มไปด้วยเสาไฟฟ้าสายไฟระโยงระยาง ร้านสะดวกซื้อ รถตุ๊กตุ๊ก และหมาเจ้าถิ่น',
+        halfW: 36,
+        halfD: 20,
+        spawnX: -24,
+        spawnZ: 4,
+        portals: [
+          { x: 32, z: 2, targetZone: 1, targetX: -30, targetZ: 2, label: 'ไปสถานี BTS สยาม ➔' }
+        ],
+        monsters: ['stray_dog', 'sewer_rat', 'soi_thug']
+      },
+      {
+        id: 1,
+        name: 'โซน 2: สถานี BTS & ย่านสยาม',
+        levelRec: 'Lv. 6 - 12',
+        theme: 'siam',
+        skyColor: 0x38bdf8,
+        fogColor: 0x7dd3fc,
+        ambientIntensity: 0.82,
+        dirLightColor: 0xffffff,
+        dirLightIntensity: 1.12,
+        roadColor: 0x1e293b,
+        sidewalkColor: 0x64748b,
+        desc: 'ใจกลางเมืองใต้รางรถไฟฟ้า BTS ลอยฟ้าที่มีขบวนรถวิ่งผ่าน แหล่งรวมมนุษย์ป้าและหัวหน้าวิน',
+        halfW: 38,
+        halfD: 22,
+        spawnX: -30,
+        spawnZ: 2,
+        portals: [
+          { x: -34, z: 2, targetZone: 0, targetX: 28, targetZ: 2, label: '⬅ กลับซอยหมู่บ้าน' },
+          { x: 34, z: 2, targetZone: 2, targetX: -30, targetZ: 2, label: 'ไปตรอกเยาวราช ➔' }
+        ],
+        monsters: ['angry_auntie', 'scammer', 'win_boss']
+      },
+      {
+        id: 2,
+        name: 'โซน 3: ตรอกเยาวราชยามค่ำคืน',
+        levelRec: 'Lv. 13+',
+        theme: 'yaowarat',
+        skyColor: 0x090d16,
+        fogColor: 0x1e1b4b,
+        ambientIntensity: 0.48,
+        dirLightColor: 0xf43f5e,
+        dirLightIntensity: 0.72,
+        roadColor: 0x18181b,
+        sidewalkColor: 0x3f3f46,
+        desc: 'ย่านแสงสีโคมแดงยามราตรี อันตรายระดับสูง มีวิญญาณเฮี้ยนและเจ้าพ่อมาเฟียคุมถิ่น',
+        halfW: 38,
+        halfD: 22,
+        spawnX: -30,
+        spawnZ: 2,
+        portals: [
+          { x: -34, z: 2, targetZone: 1, targetX: 30, targetZ: 2, label: '⬅ กลับย่านสยาม' }
+        ],
+        monsters: ['yaowarat_ghost', 'mafia_guard', 'mafia_boss']
+      }
+    ];
+
+    const MONSTER_DB = {
+      stray_dog: {
+        id: 'stray_dog', name: 'หมาจรจัดเจ้าถิ่น', lv: 1, modelType: 'dog', colorHex: 0xd97706, scale: 1.0, radius: 1.1,
+        maxHp: 55, atk: 8, def: 1, exp: 30, money: [12, 25], speed: 5.2, aggroRange: 9.0,
+        drops: [{ itemId: 'hp_pot', chance: 0.35 }, { itemId: 'changdao', chance: 0.08 }]
+      },
+      sewer_rat: {
+        id: 'sewer_rat', name: 'หนูท่อยักษ์ กทม.', lv: 2, modelType: 'rat', colorHex: 0x64748b, scale: 0.95, radius: 1.0,
+        maxHp: 85, atk: 12, def: 2, exp: 45, money: [18, 35], speed: 6.2, aggroRange: 10.0,
+        drops: [{ itemId: 'sp_pot', chance: 0.3 }, { itemId: 'wood_plank', chance: 0.1 }]
+      },
+      soi_thug: {
+        id: 'soi_thug', name: 'นักเลงปากซอย', lv: 4, modelType: 'humanoid', colorHex: 0xef4444, scale: 1.1, radius: 1.2,
+        maxHp: 150, atk: 20, def: 5, exp: 80, money: [35, 65], speed: 5.5, aggroRange: 11.0,
+        drops: [{ itemId: 'hp_pot', chance: 0.4 }, { itemId: 'white_shirt', chance: 0.12 }, { itemId: 'iron_pipe', chance: 0.06 }]
+      },
+      angry_auntie: {
+        id: 'angry_auntie', name: 'มนุษย์ป้าหัวร้อน', lv: 6, modelType: 'humanoid', colorHex: 0xec4899, scale: 1.1, radius: 1.2,
+        maxHp: 240, atk: 32, def: 8, exp: 135, money: [60, 110], speed: 5.8, aggroRange: 11.5,
+        drops: [{ itemId: 'hi_hp_pot', chance: 0.3 }, { itemId: 'win_vest', chance: 0.08 }]
+      },
+      scammer: {
+        id: 'scammer', name: 'แก๊งคอลเซ็นเตอร์', lv: 8, modelType: 'humanoid', colorHex: 0x06b6d4, scale: 1.1, radius: 1.2,
+        maxHp: 330, atk: 44, def: 11, exp: 200, money: [90, 160], speed: 6.4, aggroRange: 12.0,
+        drops: [{ itemId: 'sp_pot', chance: 0.4 }, { itemId: 'amulet', chance: 0.07 }, { itemId: 'angel_wings', chance: 0.04 }]
+      },
+      win_boss: {
+        id: 'win_boss', name: '[Mini-Boss] หัวหน้าวินจอมโหด', lv: 10, modelType: 'humanoid', colorHex: 0xf97316, scale: 1.55, radius: 1.7,
+        isBoss: true, maxHp: 780, atk: 65, def: 18, exp: 500, money: [250, 420], speed: 6.0, aggroRange: 13.5,
+        drops: [{ itemId: 'riding_boots', chance: 0.25 }, { itemId: 'briefcase', chance: 0.15 }, { itemId: 'cyber_wings', chance: 0.08 }, { itemId: 'hi_hp_pot', chance: 0.8 }]
+      },
+      yaowarat_ghost: {
+        id: 'yaowarat_ghost', name: 'วิญญาณเฮี้ยนเยาวราช', lv: 13, modelType: 'ghost', colorHex: 0xa855f7, scale: 1.25, radius: 1.3,
+        maxHp: 680, atk: 78, def: 20, exp: 440, money: [180, 300], speed: 6.8, aggroRange: 13.0,
+        drops: [{ itemId: 'holy_staff', chance: 0.1 }, { itemId: 'hi_hp_pot', chance: 0.45 }]
+      },
+      mafia_guard: {
+        id: 'mafia_guard', name: 'บอดี้การ์ดชุดดำ', lv: 14, modelType: 'humanoid', colorHex: 0x1e293b, scale: 1.2, radius: 1.25,
+        maxHp: 850, atk: 92, def: 26, exp: 560, money: [220, 380], speed: 6.5, aggroRange: 13.0,
+        drops: [{ itemId: 'bullet_suit', chance: 0.09 }, { itemId: 'gold_chain', chance: 0.06 }]
+      },
+      mafia_boss: {
+        id: 'mafia_boss', name: '[BOSS] เจ้าพ่อมาเฟียเยาวราช', lv: 16, modelType: 'humanoid', colorHex: 0xdc2626, scale: 1.85, radius: 2.0,
+        isBoss: true, maxHp: 2200, atk: 135, def: 36, exp: 1600, money: [750, 1200], speed: 5.8, aggroRange: 15.0,
+        drops: [{ itemId: 'gold_chain', chance: 0.35 }, { itemId: 'bullet_suit', chance: 0.3 }, { itemId: 'naga_wings', chance: 0.15 }, { itemId: 'hi_hp_pot', chance: 1.0 }]
+      }
+    };
+
+    // =========================================================================
+    // 3. PLAYER STATE & SAVE/LOAD (100% Backwards-Compatible with v1 Saves)
+    // =========================================================================
+    function createDefaultPlayer() {
+      return {
+        name: 'นักสู้แห่งบางกอก 3D',
+        job: 'novice',
+        level: 1,
+        exp: 0,
+        nextExp: 100,
+        statPoints: 3,
+        stats: { str: 5, agi: 5, vit: 5, int: 5, dex: 5, luk: 5 },
+        hp: 130,
+        sp: 55,
+        money: 250,
+        zoneId: 0,
+        x: -24,
+        z: 4,
+        weaponUpgrade: 0,
+        equipment: {
+          weapon: 'wood_plank',
+          armor: 'white_shirt',
+          shoes: 'changdao',
+          accessory: null,
+          wings: null // [NEW] Wings slot
+        },
+        inventory: [
+          { itemId: 'hp_pot', amount: 4 },
+          { itemId: 'sp_pot', amount: 2 }
+        ],
+        // [NEW MMORPG] Additive Progress Fields
+        ownedPets: ['shiba'],
+        activePet: 'shiba',
+        unlockedTitles: ['rookie'],
+        activeTitle: 'rookie',
+        totalKills: 0,
+        claimedQuests: []
+      };
+    }
+
+    let player = loadPlayer();
+
+    function loadPlayer() {
+      try {
+        const saved = localStorage.getItem('bangkok_online_3d_v1');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          const def = createDefaultPlayer();
+          return {
+            ...def,
+            ...parsed,
+            equipment: { ...def.equipment, ...(parsed.equipment || {}) },
+            ownedPets: parsed.ownedPets || ['shiba'],
+            activePet: parsed.activePet !== undefined ? parsed.activePet : 'shiba',
+            unlockedTitles: parsed.unlockedTitles || ['rookie'],
+            activeTitle: parsed.activeTitle || 'rookie',
+            totalKills: parsed.totalKills || 0,
+            claimedQuests: parsed.claimedQuests || []
+          };
+        }
+      } catch (e) {
+        console.warn('Save load failed:', e);
+      }
+      return createDefaultPlayer();
+    }
+
+    function saveGame(showToast = false) {
+      try {
+        localStorage.setItem('bangkok_online_3d_v1', JSON.stringify(player));
+        if (showToast) addLog('💾 บันทึกข้อมูลตัวละคร 3D ลงเครื่องเรียบร้อย!', 'text-emerald-300');
+      } catch (e) {
+        console.warn('Save failed:', e);
+      }
+    }
+
+    function openResetModal() { document.getElementById('resetModal').classList.remove('hidden'); }
+    function closeResetModal() { document.getElementById('resetModal').classList.add('hidden'); }
+    function confirmResetGame() {
+      localStorage.removeItem('bangkok_online_3d_v1');
+      player = createDefaultPlayer();
+      closeResetModal();
+      enterZone(0, player.x, player.z);
+      recalcStats(true);
+      updatePlayer3DAppearance();
+      updatePet3DAppearance();
+      updateAllUI();
+      addLog('🔄 รีเซ็ตตัวละครใหม่เรียบร้อย เริ่มต้นผจญภัยในบางกอก 3D!', 'text-amber-300');
+    }
+
+    // =========================================================================
+    // 4. DERIVED STATS CALCULATION (Includes Wings, Pets, Titles & Overdrive)
+    // =========================================================================
+    let overdriveTimer = 0; // [NEW] Extra Skill [Q] Buff Timer
+    let qSkillCooldown = 0;
+    let eSkillCooldown = 0;
+
+    let derived = {
+      maxHp: 130, maxSp: 55, atk: 15, matk: 10, def: 5,
+      critChance: 5, aspd: 1.0, moveSpeed: 11.5, dropBonus: 0, moneyBonus: 0, combatPower: 120
+    };
+
+    function recalcStats(fullHeal = false) {
+      let bonusStr = 0, bonusAgi = 0, bonusVit = 0, bonusInt = 0, bonusDex = 0, bonusLuk = 0;
+      let eqAtk = 0, eqMatk = 0, eqDef = 0, eqHp = 0, eqSpeed = 0, eqCrit = 0, extraMoneyBonus = 0;
+
+      // 1. Equipment (Weapon, Armor, Shoes, Accessory, Wings)
+      Object.entries(player.equipment).forEach(([slot, itemId]) => {
+        if (!itemId || !ITEM_DB[itemId]) return;
+        const item = ITEM_DB[itemId];
+        bonusStr += item.str || 0;
+        bonusAgi += item.agi || 0;
+        bonusVit += item.vit || 0;
+        bonusInt += item.int || 0;
+        bonusDex += item.dex || 0;
+        bonusLuk += item.luk || 0;
+        eqAtk += item.atk || 0;
+        eqMatk += item.matk || 0;
+        eqDef += item.def || 0;
+        eqHp += item.hp || 0;
+        eqSpeed += item.speed || 0;
+        eqCrit += item.crit || 0;
+
+        if (slot === 'weapon' && player.weaponUpgrade > 0) {
+          eqAtk += player.weaponUpgrade * 5;
+          eqMatk += player.weaponUpgrade * 4;
+        }
+      });
+
+      // 2. [NEW] Active Pet Bonuses
+      if (player.activePet && PET_DB[player.activePet]) {
+        const pet = PET_DB[player.activePet];
+        eqAtk += pet.atk || 0;
+        eqMatk += pet.matk || 0;
+        bonusAgi += pet.agi || 0;
+        bonusLuk += pet.luk || 0;
+        eqCrit += pet.crit || 0;
+        extraMoneyBonus += pet.moneyBonus || 0;
+      }
+
+      // 3. [NEW] Active Title Bonuses
+      if (player.activeTitle && TITLE_DB[player.activeTitle]) {
+        const title = TITLE_DB[player.activeTitle];
+        eqAtk += title.atk || 0;
+        eqMatk += title.matk || 0;
+        eqDef += title.def || 0;
+        eqHp += title.hp || 0;
+        bonusLuk += title.luk || 0;
+        eqCrit += title.crit || 0;
+        extraMoneyBonus += title.moneyBonus || 0;
+      }
+
+      const totStr = player.stats.str + bonusStr;
+      const totAgi = player.stats.agi + bonusAgi;
+      const totVit = player.stats.vit + bonusVit;
+      const totInt = player.stats.int + bonusInt;
+      const totDex = player.stats.dex + bonusDex;
+      const totLuk = player.stats.luk + bonusLuk;
+
+      let maxHp = 80 + (player.level * 18) + (totVit * 12) + eqHp;
+      let maxSp = 35 + (player.level * 6) + (totInt * 7);
+      let atk = 6 + (totStr * 2.5) + Math.floor(totDex * 0.6) + eqAtk;
+      let matk = 6 + (totInt * 2.8) + Math.floor(totDex * 0.5) + eqMatk;
+      let def = Math.floor(totVit * 1.1) + eqDef;
+      let critChance = Math.min(80, 4 + Math.floor(totLuk * 0.8 + totDex * 0.3) + eqCrit);
+      let aspd = Math.min(3.5, 1.0 + (totAgi * 0.035));
+      let moveSpeed = 11.0 + (totAgi * 0.14) + eqSpeed;
+      let moneyBonus = Math.floor(totLuk * 1.5) + extraMoneyBonus;
+      let dropBonus = Math.floor(totLuk * 1.2);
+
+      if (player.job === 'brawler') {
+        maxHp = Math.floor(maxHp * 1.25);
+        atk = Math.floor(atk * 1.15);
+      } else if (player.job === 'speedster') {
+        moveSpeed *= 1.25;
+        aspd = Math.min(3.8, aspd * 1.25);
+        critChance = Math.min(85, critChance + 10);
+      } else if (player.job === 'merchant') {
+        moneyBonus += 50;
+        dropBonus += 20;
+      } else if (player.job === 'mystic') {
+        matk = Math.floor(matk * 1.30);
+        maxSp = Math.floor(maxSp * 1.30);
+      }
+
+      // [NEW] Overdrive Buff [Q] Active Boost
+      if (overdriveTimer > 0) {
+        atk = Math.floor(atk * 1.35);
+        matk = Math.floor(matk * 1.35);
+        aspd = Math.min(4.2, aspd * 1.35);
+        moveSpeed *= 1.2;
+      }
+
+      const combatPower = Math.floor(maxHp * 0.35 + atk * 4.5 + matk * 4.0 + def * 3.5 + critChance * 6);
+
+      derived = {
+        maxHp: Math.floor(maxHp),
+        maxSp: Math.floor(maxSp),
+        atk: Math.floor(atk),
+        matk: Math.floor(matk),
+        def: Math.floor(def),
+        critChance,
+        aspd: Number(aspd.toFixed(2)),
+        moveSpeed: Number(moveSpeed.toFixed(2)),
+        moneyBonus,
+        dropBonus,
+        combatPower
+      };
+
+      if (fullHeal) {
+        player.hp = derived.maxHp;
+        player.sp = derived.maxSp;
+      } else {
+        player.hp = Math.min(player.hp, derived.maxHp);
+        player.sp = Math.min(player.sp, derived.maxSp);
+      }
+    }
+
+    // =========================================================================
+    // 5. THREE.JS 3D SCENE & HEROIC LIGHTING
+    // =========================================================================
+    const container = document.getElementById('threeContainer');
+    const overlayLayer = document.getElementById('overlayLayer');
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x7dd3fc);
+    scene.fog = new THREE.Fog(0xbae6fd, 35, 95);
+
+    const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 200);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    // Enhanced 3-Point Studio & Rim Lighting for Beautiful 3D Characters
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.78);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.05);
+    dirLight.position.set(25, 42, 22);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 2048;
+    dirLight.shadow.mapSize.height = 2048;
+    dirLight.shadow.camera.near = 5;
+    dirLight.shadow.camera.far = 110;
+    const dShadow = 42;
+    dirLight.shadow.camera.left = -dShadow;
+    dirLight.shadow.camera.right = dShadow;
+    dirLight.shadow.camera.top = dShadow;
+    dirLight.shadow.camera.bottom = -dShadow;
+    scene.add(dirLight);
+
+    // [NEW] Cool Rim Light for Character Pop
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
+    rimLight.position.set(-20, 18, -25);
+    scene.add(rimLight);
+
+    const worldGroup = new THREE.Group();
+    scene.add(worldGroup);
+
+    const entitiesGroup = new THREE.Group();
+    scene.add(entitiesGroup);
+
+    const fxGroup = new THREE.Group();
+    scene.add(fxGroup);
+
+    const raycaster = new THREE.Raycaster();
+    const mouseNDC = new THREE.Vector2();
+    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+    let cameraMode = 'iso';
+    let cameraZoom = 1.0;
+
+    function toggleCameraMode() {
+      cameraMode = cameraMode === 'iso' ? 'close' : 'iso';
+      document.getElementById('camModeLabel').textContent = cameraMode === 'iso' ? 'มุมมองเฉียง' : 'มุมมองใกล้';
+    }
+
+    window.addEventListener('wheel', (e) => {
+      cameraZoom = Math.max(0.65, Math.min(1.65, cameraZoom + (e.deltaY > 0 ? 0.08 : -0.08)));
+    }, { passive: true });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================================
+    // 6. UPGRADED STYLIZED HEROIC 3D CHARACTER, WINGS & PET BUILDERS
+    // =========================================================================
+    function createArticulatedCharacter(isPlayer = true, bodyColor = 0x3b82f6, scale = 1.0) {
+      const root = new THREE.Group();
+      root.scale.set(scale, scale, scale);
+
+      // Soft Ground Shadow Disc
+      const shadowGeo = new THREE.CircleGeometry(0.78, 24);
+      const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 });
+      const shadowDisc = new THREE.Mesh(shadowGeo, shadowMat);
+      shadowDisc.rotation.x = -Math.PI / 2;
+      shadowDisc.position.y = 0.02;
+      root.add(shadowDisc);
+
+      const rig = new THREE.Group();
+      root.add(rig);
+
+      // Stylized Smooth PBR Materials
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xfde0a6, roughness: 0.45, metalness: 0.05 });
+      const torsoMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.4, metalness: 0.1 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.3, metalness: 0.6 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+      const shoeMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.45 });
+      const hairMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.65 });
+
+      // Sculpted Heroic Torso (Tapered Chest + Collar + Belt)
+      const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.36, 0.96, 16), torsoMat);
+      chest.scale.set(1.05, 1, 0.68);
+      chest.position.y = 1.38;
+      chest.castShadow = true;
+      rig.add(chest);
+
+      // Chest Collar & Waist Belt
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.05, 8, 16), trimMat);
+      collar.rotation.x = Math.PI / 2;
+      collar.position.set(0, 1.84, 0.02);
+      rig.add(collar);
+
+      const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.14, 16), trimMat);
+      belt.scale.set(1.05, 1, 0.72);
+      belt.position.y = 0.94;
+      rig.add(belt);
+
+      // Neck
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.22, 12), skinMat);
+      neck.position.y = 1.92;
+      rig.add(neck);
+
+      // Gold Necklace Slot (Accessory Visual)
+      const necklace = new THREE.Mesh(
+        new THREE.TorusGeometry(0.27, 0.045, 10, 24),
+        new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85, roughness: 0.15 })
+      );
+      necklace.rotation.x = Math.PI / 2.3;
+      necklace.position.set(0, 1.80, 0.06);
+      necklace.visible = false;
+      rig.add(necklace);
+
+      // [NEW] 3D Fashion Wings Mount (Attached to Upper Back)
+      const wingsGroup = new THREE.Group();
+      wingsGroup.position.set(0, 1.55, -0.26);
+      rig.add(wingsGroup);
+
+      // Stylized Anime/Heroic Head Group
+      const headGroup = new THREE.Group();
+      headGroup.position.y = 2.32;
+      rig.add(headGroup);
+
+      // Smooth Rounded Head
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.44, 20, 20), skinMat);
+      head.scale.set(0.96, 1.04, 0.95);
+      head.castShadow = true;
+      headGroup.add(head);
+
+      // Expressive Eyes with White Catchlights & Eyebrows
+      const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+
+      [-0.15, 0.15].forEach(ex => {
+        const eyeBase = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), eyeWhiteMat);
+        eyeBase.scale.set(0.85, 1.15, 0.4);
+        eyeBase.position.set(ex, 0.02, 0.39);
+
+        const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), pupilMat);
+        pupil.scale.set(0.85, 1.1, 0.4);
+        pupil.position.set(ex, 0.02, 0.415);
+
+        const shine = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), eyeWhiteMat);
+        shine.position.set(ex + 0.02, 0.045, 0.43);
+
+        const brow = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.04), hairMat);
+        brow.position.set(ex, 0.13, 0.40);
+        brow.rotation.z = ex < 0 ? -0.12 : 0.12;
+
+        headGroup.add(eyeBase, pupil, shine, brow);
+      });
+
+      // Cute Nose & Blush Cheeks
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), skinMat);
+      nose.position.set(0, -0.04, 0.43);
+      const blushMat = new THREE.MeshBasicMaterial({ color: 0xfb7185, transparent: true, opacity: 0.5 });
+      const blushL = new THREE.Mesh(new THREE.CircleGeometry(0.055, 10), blushMat);
+      blushL.position.set(-0.23, -0.06, 0.37);
+      blushL.rotation.y = -0.4;
+      const blushR = new THREE.Mesh(new THREE.CircleGeometry(0.055, 10), blushMat);
+      blushR.position.set(0.23, -0.06, 0.37);
+      blushR.rotation.y = 0.4;
+      headGroup.add(nose, blushL, blushR);
+
+      // Stylized Layered Hair (Cap + Spikes/Bangs)
+      const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.47, 18, 18, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+      hairCap.position.y = 0.04;
+      hairCap.rotation.x = -0.15;
+      headGroup.add(hairCap);
+
+      // Hair Bangs & Spikes
+      for (let i = -2; i <= 2; i++) {
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 6), hairMat);
+        spike.position.set(i * 0.12, 0.45, -0.05 + Math.abs(i) * 0.04);
+        spike.rotation.z = -i * 0.25;
+        spike.rotation.x = -0.2;
+        headGroup.add(spike);
+      }
+
+      // Headgear Container
+      const hatGroup = new THREE.Group();
+      hatGroup.position.y = 0.44;
+      headGroup.add(hatGroup);
+
+      // Articulated Left Arm (Shoulder + Sleeve + Forearm + Hand)
+      const leftArmPivot = new THREE.Group();
+      leftArmPivot.position.set(-0.56, 1.76, 0);
+      rig.add(leftArmPivot);
+      const shoulderL = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), torsoMat);
+      const armMeshL = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.72, 12), skinMat);
+      armMeshL.position.y = -0.36;
+      armMeshL.castShadow = true;
+      const handL = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 10), skinMat);
+      handL.position.y = -0.74;
+      leftArmPivot.add(shoulderL, armMeshL, handL);
+
+      // Articulated Right Arm + Weapon Hand
+      const rightArmPivot = new THREE.Group();
+      rightArmPivot.position.set(0.56, 1.76, 0);
+      rig.add(rightArmPivot);
+      const shoulderR = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), torsoMat);
+      const armMeshR = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.72, 12), skinMat);
+      armMeshR.position.y = -0.36;
+      armMeshR.castShadow = true;
+      const handR = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 10), skinMat);
+      handR.position.y = -0.74;
+      rightArmPivot.add(shoulderR, armMeshR, handR);
+
+      const weaponMount = new THREE.Group();
+      weaponMount.position.set(0, -0.74, 0.15);
+      rightArmPivot.add(weaponMount);
+
+      // Articulated Left Leg & Stylized Sneaker/Boot
+      const leftLegPivot = new THREE.Group();
+      leftLegPivot.position.set(-0.21, 0.88, 0);
+      rig.add(leftLegPivot);
+      const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.12, 0.68, 12), pantsMat);
+      leftLeg.position.y = -0.34;
+      leftLeg.castShadow = true;
+      const leftShoe = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.42), shoeMat);
+      leftShoe.position.set(0, -0.74, 0.06);
+      leftLegPivot.add(leftLeg, leftShoe);
+
+      // Articulated Right Leg & Stylized Sneaker/Boot
+      const rightLegPivot = new THREE.Group();
+      rightLegPivot.position.set(0.21, 0.88, 0);
+      rig.add(rightLegPivot);
+      const rightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.12, 0.68, 12), pantsMat);
+      rightLeg.position.y = -0.34;
+      rightLeg.castShadow = true;
+      const rightShoe = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.42), shoeMat);
+      rightShoe.position.set(0, -0.74, 0.06);
+      rightLegPivot.add(rightLeg, rightShoe);
+
+      // Glowing Class Magic Circle Aura under Player
+      let auraRing = null;
+      if (isPlayer) {
+        const ringGeo = new THREE.RingGeometry(0.85, 1.08, 36);
+        const ringMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, side: THREE.DoubleSide, transparent: true, opacity: 0.75 });
+        auraRing = new THREE.Mesh(ringGeo, ringMat);
+        auraRing.rotation.x = -Math.PI / 2;
+        auraRing.position.y = 0.04;
+        root.add(auraRing);
+      }
+
+      return {
+        root, rig, torsoMat, shoeMat, necklace, hatGroup, wingsGroup,
+        leftArmPivot, rightArmPivot, weaponMount,
+        leftLegPivot, rightLegPivot, auraRing,
+        leftWingPivot: null, rightWingPivot: null
+      };
+    }
+
+    const player3D = createArticulatedCharacter(true, 0x3b82f6, 1.08);
+    scene.add(player3D.root);
+
+    // [NEW] Player Overhead Title & Name Badge
+    const playerOverheadEl = document.createElement('div');
+    playerOverheadEl.className = 'absolute -translate-x-1/2 -translate-y-full flex flex-col items-center pointer-events-none';
+    overlayLayer.appendChild(playerOverheadEl);
+
+    function updatePlayer3DAppearance() {
+      const job = JOBS[player.job];
+
+      // 1. Torso Color
+      const armorId = player.equipment.armor;
+      if (armorId && ITEM_DB[armorId]) {
+        player3D.torsoMat.color.setHex(ITEM_DB[armorId].colorHex);
+      } else {
+        player3D.torsoMat.color.setHex(job.outfitHex);
+      }
+
+      // 2. Shoes Color
+      const shoesId = player.equipment.shoes;
+      if (shoesId && ITEM_DB[shoesId]) {
+        player3D.shoeMat.color.setHex(ITEM_DB[shoesId].colorHex);
+      } else {
+        player3D.shoeMat.color.setHex(0x64748b);
+      }
+
+      // 3. Accessory Necklace
+      player3D.necklace.visible = Boolean(player.equipment.accessory);
+
+      // 4. Class Aura Ring Color
+      if (player3D.auraRing) {
+        player3D.auraRing.material.color.set(job.color);
+      }
+
+      // 5. Rebuild Headgear
+      while (player3D.hatGroup.children.length > 0) {
+        player3D.hatGroup.remove(player3D.hatGroup.children[0]);
+      }
+      if (job.hatType === 'bandana') {
+        const band = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.47, 0.47, 0.16, 18),
+          new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 })
+        );
+        band.position.y = -0.18;
+        player3D.hatGroup.add(band);
+      } else if (job.hatType === 'helmet') {
+        const helmet = new THREE.Mesh(
+          new THREE.SphereGeometry(0.52, 20, 20),
+          new THREE.MeshStandardMaterial({ color: 0xf97316, metalness: 0.5, roughness: 0.25 })
+        );
+        helmet.position.y = -0.14;
+        const visor = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.53, 0.53, 0.2, 18, 1, false, -0.9, 1.8),
+          new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.9, roughness: 0.1 })
+        );
+        visor.position.y = -0.14;
+        player3D.hatGroup.add(helmet, visor);
+      } else if (job.hatType === 'crown') {
+        const crown = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.32, 0.25, 0.26, 8),
+          new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.9, roughness: 0.15 })
+        );
+        crown.position.y = 0.14;
+        player3D.hatGroup.add(crown);
+      } else if (job.hatType === 'wizard') {
+        const brim = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.68, 0.68, 0.06, 20),
+          new THREE.MeshStandardMaterial({ color: 0x581c87 })
+        );
+        const cone = new THREE.Mesh(
+          new THREE.ConeGeometry(0.42, 0.88, 20),
+          new THREE.MeshStandardMaterial({ color: 0x7e22ce })
+        );
+        cone.position.y = 0.44;
+        player3D.hatGroup.add(brim, cone);
+      }
+
+      // 6. [NEW] Rebuild 3D Fashion Wings
+      while (player3D.wingsGroup.children.length > 0) {
+        player3D.wingsGroup.remove(player3D.wingsGroup.children[0]);
+      }
+      player3D.leftWingPivot = null;
+      player3D.rightWingPivot = null;
+
+      const wingId = player.equipment.wings;
+      if (wingId && ITEM_DB[wingId]) {
+        const wData = ITEM_DB[wingId];
+        const wingMat = new THREE.MeshStandardMaterial({
+          color: wData.wingColor,
+          emissive: wData.emissiveColor,
+          emissiveIntensity: 0.55,
+          roughness: 0.3,
+          metalness: wData.wingStyle === 'cyber' ? 0.8 : 0.2,
+          transparent: true,
+          opacity: 0.92
+        });
+
+        const buildSingleWing = (dir) => {
+          const pivot = new THREE.Group();
+          for (let f = 0; f < 4; f++) {
+            const featherLen = 1.25 - f * 0.18;
+            const feather = new THREE.Mesh(new THREE.BoxGeometry(featherLen, 0.18, 0.05), wingMat);
+            feather.position.set(dir * (featherLen * 0.55), 0.32 - f * 0.22, -0.05);
+            feather.rotation.z = dir * (0.35 - f * 0.16);
+            pivot.add(feather);
+          }
+          return pivot;
+        };
+
+        const lWing = buildSingleWing(-1);
+        const rWing = buildSingleWing(1);
+        player3D.wingsGroup.add(lWing, rWing);
+        player3D.leftWingPivot = lWing;
+        player3D.rightWingPivot = rWing;
+      }
+
+      // 7. Rebuild 3D Equipped Weapon Mesh + Upgrade Glow
+      while (player3D.weaponMount.children.length > 0) {
+        player3D.weaponMount.remove(player3D.weaponMount.children[0]);
+      }
+      const wId = player.equipment.weapon;
+      if (wId && ITEM_DB[wId]) {
+        const wItem = ITEM_DB[wId];
+        let wMesh = null;
+        if (wItem.visual3d === 'plank') {
+          wMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(0.14, 0.12, 1.48),
+            new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.7 })
+          );
+          wMesh.position.z = 0.55;
+        } else if (wItem.visual3d === 'pipe') {
+          wMesh = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.07, 0.07, 1.6, 14),
+            new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.15 })
+          );
+          wMesh.rotation.x = Math.PI / 2;
+          wMesh.position.z = 0.6;
+        } else if (wItem.visual3d === 'briefcase') {
+          wMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(0.22, 0.55, 0.72),
+            new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.85, roughness: 0.2 })
+          );
+          wMesh.position.set(0, -0.15, 0.2);
+        } else if (wItem.visual3d === 'staff') {
+          const group = new THREE.Group();
+          const rod = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.05, 0.05, 1.95, 12),
+            new THREE.MeshStandardMaterial({ color: 0x78350f })
+          );
+          rod.rotation.x = Math.PI / 2;
+          rod.position.z = 0.65;
+          const orb = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.22, 1),
+            new THREE.MeshStandardMaterial({ color: 0xc084fc, emissive: 0x9333ea, emissiveIntensity: 0.9 })
+          );
+          orb.position.z = 1.68;
+          group.add(rod, orb);
+          wMesh = group;
+        }
+
+        if (wMesh) {
+          wMesh.castShadow = true;
+          player3D.weaponMount.add(wMesh);
+
+          if (player.weaponUpgrade > 0) {
+            const glowColor = player.weaponUpgrade >= 7 ? 0xf43f5e : (player.weaponUpgrade >= 4 ? 0xfbbf24 : 0x38bdf8);
+            const aura = new THREE.Mesh(
+              new THREE.SphereGeometry(0.32, 12, 12),
+              new THREE.MeshBasicMaterial({ color: glowColor, transparent: true, opacity: 0.5 })
+            );
+            aura.position.z = 0.95;
+            player3D.weaponMount.add(aura);
+          }
+        }
+      }
+
+      // 8. Update Overhead Title Badge
+      const titleObj = TITLE_DB[player.activeTitle] || TITLE_DB.rookie;
+      playerOverheadEl.innerHTML = `
+        <span class="text-[10px] font-bold px-2 py-0.2 rounded-full bg-slate-950/85 border border-amber-400/50 shadow" style="color:${titleObj.color}">
+          « ${titleObj.name} »
+        </span>
+      `;
+    }
+
+    // =========================================================================
+    // [NEW MMORPG] 3D COMPANION PET BUILDER & AI
+    // =========================================================================
+    const pet3D = {
+      root: new THREE.Group(),
+      rig: new THREE.Group(),
+      x: player.x - 1.5,
+      z: player.z + 1.5
+    };
+    pet3D.root.add(pet3D.rig);
+    scene.add(pet3D.root);
+
+    const petLabelEl = document.createElement('div');
+    petLabelEl.className = 'absolute -translate-x-1/2 -translate-y-full text-[10px] font-bold text-pink-300 bg-slate-950/75 px-1.5 rounded pointer-events-none';
+    overlayLayer.appendChild(petLabelEl);
+
+    function updatePet3DAppearance() {
+      while (pet3D.rig.children.length > 0) {
+        pet3D.rig.remove(pet3D.rig.children[0]);
+      }
+      if (!player.activePet || !PET_DB[player.activePet]) {
+        pet3D.root.visible = false;
+        petLabelEl.style.display = 'none';
+        return;
+      }
+
+      pet3D.root.visible = true;
+      const pData = PET_DB[player.activePet];
+      const mat = new THREE.MeshStandardMaterial({ color: pData.colorHex, roughness: 0.45 });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+
+      if (pData.petType === 'dragon') {
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.35, 14, 14), mat);
+        body.position.y = 0.85;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 14), mat);
+        head.position.set(0, 1.15, 0.25);
+        const wingMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide });
+        const wL = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.3), wingMat);
+        wL.position.set(-0.4, 1.0, -0.05);
+        wL.rotation.y = 0.4;
+        const wR = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.3), wingMat);
+        wR.position.set(0.4, 1.0, -0.05);
+        wR.rotation.y = -0.4;
+        pet3D.rig.add(body, head, wL, wR);
+      } else {
+        // Cute Shiba / Orange Cat
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.42, 0.72), mat);
+        body.position.y = 0.42;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 14), mat);
+        head.position.set(0, 0.72, 0.36);
+        const earGeo = new THREE.ConeGeometry(0.11, 0.22, 6);
+        const earL = new THREE.Mesh(earGeo, mat);
+        earL.position.set(-0.16, 1.02, 0.36);
+        const earR = new THREE.Mesh(earGeo, mat);
+        earR.position.set(0.16, 1.02, 0.36);
+        const e1 = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+        e1.position.set(-0.11, 0.76, 0.64);
+        const e2 = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+        e2.position.set(0.11, 0.76, 0.64);
+        pet3D.rig.add(body, head, earL, earR, e1, e2);
+      }
+
+      petLabelEl.textContent = `${pData.icon} ${pData.name}`;
+    }
+
+    // =========================================================================
+    // 7. 3D MONSTER MESH BUILDER
+    // =========================================================================
+    function createMonster3D(mData) {
+      const root = new THREE.Group();
+      const s = mData.scale || 1.0;
+      root.scale.set(s, s, s);
+
+      const shadowDisc = new THREE.Mesh(
+        new THREE.CircleGeometry(0.8, 18),
+        new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 })
+      );
+      shadowDisc.rotation.x = -Math.PI / 2;
+      shadowDisc.position.y = 0.02;
+      root.add(shadowDisc);
+
+      const rig = new THREE.Group();
+      root.add(rig);
+
+      const mainMat = new THREE.MeshStandardMaterial({ color: mData.colorHex, roughness: 0.48 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.65 });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+
+      if (mData.modelType === 'dog' || mData.modelType === 'rat') {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.65, 1.35), mainMat);
+        body.position.y = 0.65;
+        body.castShadow = true;
+        rig.add(body);
+
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 14), mainMat);
+        head.position.set(0, 0.95, 0.75);
+        head.castShadow = true;
+        rig.add(head);
+
+        const earGeo = mData.modelType === 'rat' ? new THREE.CylinderGeometry(0.22, 0.22, 0.06, 12) : new THREE.ConeGeometry(0.14, 0.3, 6);
+        const earL = new THREE.Mesh(earGeo, mainMat);
+        earL.position.set(-0.24, 1.32, 0.65);
+        const earR = new THREE.Mesh(earGeo, mainMat);
+        earR.position.set(0.24, 1.32, 0.65);
+        if (mData.modelType === 'rat') { earL.rotation.x = Math.PI / 2; earR.rotation.x = Math.PI / 2; }
+        rig.add(earL, earR);
+
+        const e1 = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), eyeMat);
+        e1.position.set(-0.16, 1.0, 1.12);
+        const e2 = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), eyeMat);
+        e2.position.set(0.16, 1.0, 1.12);
+        rig.add(e1, e2);
+
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.75), mData.modelType === 'rat' ? new THREE.MeshStandardMaterial({ color: 0xf472b6 }) : mainMat);
+        tail.position.set(0, 0.85, -0.9);
+        tail.rotation.x = 0.4;
+        rig.add(tail);
+      } else if (mData.modelType === 'ghost') {
+        const ghostMat = new THREE.MeshStandardMaterial({
+          color: mData.colorHex, emissive: 0x6b21a8, emissiveIntensity: 0.65,
+          transparent: true, opacity: 0.85
+        });
+        const body = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2.1, 18), ghostMat);
+        body.position.y = 1.35;
+        rig.add(body);
+
+        const e1 = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), eyeMat);
+        e1.position.set(-0.22, 1.65, 0.45);
+        const e2 = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), eyeMat);
+        e2.position.set(0.22, 1.65, 0.45);
+        rig.add(e1, e2);
+      } else {
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.42, 1.15, 14), mainMat);
+        torso.scale.set(1.1, 1, 0.7);
+        torso.position.y = 1.35;
+        torso.castShadow = true;
+        rig.add(torso);
+
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.44, 16, 16), new THREE.MeshStandardMaterial({ color: 0xfdba74 }));
+        head.position.y = 2.32;
+        head.castShadow = true;
+        rig.add(head);
+
+        const e1 = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), darkMat);
+        e1.position.set(-0.16, 2.35, 0.4);
+        const e2 = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), darkMat);
+        e2.position.set(0.16, 2.35, 0.4);
+        rig.add(e1, e2);
+
+        const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.9, 10), mainMat);
+        armL.position.set(-0.68, 1.4, 0.15);
+        armL.rotation.x = -0.35;
+        const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.9, 10), mainMat);
+        armR.position.set(0.68, 1.4, 0.15);
+        armR.rotation.x = -0.35;
+        rig.add(armL, armR);
+
+        const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.8, 10), darkMat);
+        legL.position.set(-0.24, 0.4, 0);
+        const legR = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.8, 10), darkMat);
+        legR.position.set(0.24, 0.4, 0);
+        rig.add(legL, legR);
+
+        if (mData.isBoss) {
+          const bossCrown = new THREE.Mesh(
+            new THREE.ConeGeometry(0.45, 0.6, 6),
+            new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.6 })
+          );
+          bossCrown.position.y = 2.95;
+          rig.add(bossCrown);
+        }
+      }
+
+      return { root, rig, mainMat };
+    }
+
+    // =========================================================================
+    // 8. 3D BANGKOK ENVIRONMENT BUILDER (3 ZONES)
+    // =========================================================================
+    let monsters = [];
+    let lootDrops = [];
+    let npcs = [];
+    let portals = [];
+    let activeEffects3D = [];
+    let btsTrainMesh = null;
+
+    let targetPos3D = null;
+    let targetMonster = null;
+    let attackCooldown = 0;
+    let skillCooldown = 0;
+    let swingAnim = 0;
+    let walkCycle = 0;
+    let regenTimer = 0;
+    let autoSaveTimer = 0;
+    let autoBotEnabled = false;
+
+    // [NEW] DPS Tracking
+    let recentDamages = [];
+
+    const keys = {};
+
+    function toggleAutoBot() {
+      autoBotEnabled = !autoBotEnabled;
+      const btn = document.getElementById('autoBotBtn');
+      const lbl = document.getElementById('autoBotLabel');
+      if (autoBotEnabled) {
+        btn.classList.remove('border-slate-600', 'text-slate-300');
+        btn.classList.add('border-emerald-400', 'text-emerald-300', 'bg-emerald-950/80');
+        lbl.textContent = 'บอท: เปิด';
+        addLog('🤖 เปิดระบบบอทฟาร์มอัตโนมัติ (Auto-Battle)', 'text-emerald-300');
+      } else {
+        btn.classList.add('border-slate-600', 'text-slate-300');
+        btn.classList.remove('border-emerald-400', 'text-emerald-300', 'bg-emerald-950/80');
+        lbl.textContent = 'บอท: ปิด';
+        addLog('⏹️ ปิดระบบบอทฟาร์มอัตโนมัติ', 'text-slate-400');
+      }
+    }
+
+    function clearGroup(group) {
+      while (group.children.length > 0) {
+        group.remove(group.children[0]);
+      }
+    }
+
+    function enterZone(zoneId, spawnX, spawnZ) {
+      const zone = ZONES[zoneId];
+      player.zoneId = zoneId;
+      player.x = spawnX !== undefined ? spawnX : zone.spawnX;
+      player.z = spawnZ !== undefined ? spawnZ : zone.spawnZ;
+      player3D.root.position.set(player.x, 0, player.z);
+
+      pet3D.x = player.x - 1.5;
+      pet3D.z = player.z + 1.2;
+      pet3D.root.position.set(pet3D.x, 0, pet3D.z);
+
+      targetPos3D = null;
+      targetMonster = null;
+      monsters = [];
+      lootDrops = [];
+      npcs = [];
+      portals = [];
+      btsTrainMesh = null;
+
+      clearGroup(worldGroup);
+      clearGroup(entitiesGroup);
+      clearGroup(fxGroup);
+
+      // Keep Player & Pet Overlays, Clear Zone Overlays
+      overlayLayer.innerHTML = '';
+      overlayLayer.appendChild(playerOverheadEl);
+      overlayLayer.appendChild(petLabelEl);
+
+      scene.background = new THREE.Color(zone.skyColor);
+      scene.fog = new THREE.Fog(zone.fogColor, 38, 105);
+      ambientLight.intensity = zone.ambientIntensity;
+      dirLight.color.setHex(zone.dirLightColor);
+      dirLight.intensity = zone.dirLightIntensity;
+
+      buildZone3DWorld(zone);
+
+      const count = zoneId === 0 ? 12 : 14;
+      for (let i = 0; i < count; i++) {
+        spawnMonsterInZone(zone);
+      }
+
+      document.getElementById('zoneTitleHud').textContent = `${zone.name} (${zone.levelRec})`;
+      addLog(`📍 เดินทางถึง ${zone.name}`, 'text-amber-300');
+      saveGame(false);
+    }
+
+    function buildZone3DWorld(zone) {
+      const w = zone.halfW * 2;
+      const d = zone.halfD * 2;
+
+      const road = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, d),
+        new THREE.MeshStandardMaterial({ color: zone.roadColor, roughness: 0.85 })
+      );
+      road.rotation.x = -Math.PI / 2;
+      road.receiveShadow = true;
+      worldGroup.add(road);
+
+      const dashMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+      for (let x = -zone.halfW + 3; x < zone.halfW - 3; x += 5) {
+        const dash = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.35), dashMat);
+        dash.rotation.x = -Math.PI / 2;
+        dash.position.set(x, 0.02, 2);
+        worldGroup.add(dash);
+      }
+
+      const swMat = new THREE.MeshStandardMaterial({ color: zone.sidewalkColor, roughness: 0.8 });
+      const topSw = new THREE.Mesh(new THREE.BoxGeometry(w, 0.35, 7), swMat);
+      topSw.position.set(0, 0.175, -zone.halfD + 3.5);
+      topSw.receiveShadow = true;
+      worldGroup.add(topSw);
+
+      const botSw = new THREE.Mesh(new THREE.BoxGeometry(w, 0.35, 4), swMat);
+      botSw.position.set(0, 0.175, zone.halfD - 2);
+      botSw.receiveShadow = true;
+      worldGroup.add(botSw);
+
+      for (let x = -zone.halfW; x < zone.halfW; x += 2) {
+        const isEven = Math.abs(Math.floor(x / 2)) % 2 === 0;
+        const curbCol = isEven ? (zone.theme === 'yaowarat' ? 0xdc2626 : 0xf59e0b) : 0xf8fafc;
+        const curb = new THREE.Mesh(
+          new THREE.BoxGeometry(2, 0.36, 0.3),
+          new THREE.MeshStandardMaterial({ color: curbCol })
+        );
+        curb.position.set(x + 1, 0.18, -zone.halfD + 7);
+        worldGroup.add(curb);
+      }
+
+      const bColors = zone.theme === 'soi'
+        ? [0x64748b, 0x475569, 0x78716c, 0x94a3b8]
+        : zone.theme === 'siam'
+        ? [0x1e293b, 0x0284c7, 0x334155, 0x0f172a]
+        : [0x7f1d1d, 0x450a0a, 0x581c87, 0x991b1b];
+
+      for (let x = -zone.halfW + 4; x < zone.halfW - 2; x += 8) {
+        const idx = Math.abs(Math.floor(x / 8)) % bColors.length;
+        const bh = zone.theme === 'siam' ? 14 + (idx * 3) : 8 + (idx * 1.8);
+        const bldg = new THREE.Mesh(
+          new THREE.BoxGeometry(7.4, bh, 6),
+          new THREE.MeshStandardMaterial({ color: bColors[idx], roughness: 0.7 })
+        );
+        bldg.position.set(x, bh / 2, -zone.halfD - 2.5);
+        bldg.castShadow = true;
+        bldg.receiveShadow = true;
+        worldGroup.add(bldg);
+
+        const winMat = new THREE.MeshBasicMaterial({
+          color: zone.theme === 'yaowarat' ? 0xfbbf24 : (zone.theme === 'siam' ? 0xbae6fd : 0xfef9c3)
+        });
+        for (let wy = 2.5; wy < bh - 1.5; wy += 2.6) {
+          for (let wx = -2.2; wx <= 2.2; wx += 2.2) {
+            const win = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.3), winMat);
+            win.position.set(x + wx, wy, -zone.halfD + 0.52);
+            worldGroup.add(win);
+          }
+        }
+      }
+
+      const poleMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.8 });
+      const wireMat = new THREE.LineBasicMaterial({ color: 0x0f172a });
+      const polePositions = [];
+      for (let x = -zone.halfW + 6; x <= zone.halfW - 6; x += 14) {
+        const pz = -zone.halfD + 6.3;
+        const pole = new THREE.Mesh(new THREE.BoxGeometry(0.45, 7.5, 0.45), poleMat);
+        pole.position.set(x, 3.75, pz);
+        pole.castShadow = true;
+        worldGroup.add(pole);
+
+        const crossBar = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.2, 0.2), poleMat);
+        crossBar.position.set(x, 6.8, pz);
+        worldGroup.add(crossBar);
+
+        const coil = new THREE.Mesh(
+          new THREE.TorusGeometry(0.45, 0.08, 6, 14),
+          new THREE.MeshBasicMaterial({ color: 0x090d16 })
+        );
+        coil.position.set(x + 0.3, 5.2, pz + 0.2);
+        worldGroup.add(coil);
+
+        polePositions.push(new THREE.Vector3(x, 6.7, pz));
+      }
+
+      for (let i = 0; i < polePositions.length - 1; i++) {
+        const p1 = polePositions[i];
+        const p2 = polePositions[i + 1];
+        const mid = new THREE.Vector3((p1.x + p2.x) / 2, p1.y - 1.3, p1.z);
+        const curve = new THREE.QuadraticBezierCurve3(p1, mid, p2);
+        const geo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(16));
+        worldGroup.add(new THREE.Line(geo, wireMat));
+      }
+
+      if (zone.theme === 'soi') {
+        const tuktuk = new THREE.Group();
+        tuktuk.position.set(-8, 0, -10);
+        const ttBody = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.3, 1.6), new THREE.MeshStandardMaterial({ color: 0x0284c7 }));
+        ttBody.position.y = 0.8;
+        const ttRoof = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.25, 1.55), new THREE.MeshStandardMaterial({ color: 0xfbbf24 }));
+        ttRoof.position.y = 1.9;
+        tuktuk.add(ttBody, ttRoof);
+        worldGroup.add(tuktuk);
+      } else if (zone.theme === 'siam') {
+        const track = new THREE.Mesh(
+          new THREE.BoxGeometry(w, 1.2, 4.5),
+          new THREE.MeshStandardMaterial({ color: 0x475569 })
+        );
+        track.position.set(0, 9.5, -13);
+        worldGroup.add(track);
+
+        for (let x = -28; x <= 28; x += 18) {
+          const pillar = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.9, 1.1, 9.5, 12),
+            new THREE.MeshStandardMaterial({ color: 0x64748b })
+          );
+          pillar.position.set(x, 4.75, -13);
+          worldGroup.add(pillar);
+        }
+
+        btsTrainMesh = new THREE.Group();
+        const trainBody = new THREE.Mesh(
+          new THREE.BoxGeometry(16, 2.2, 2.6),
+          new THREE.MeshStandardMaterial({ color: 0xf8fafc })
+        );
+        const stripe = new THREE.Mesh(
+          new THREE.BoxGeometry(16.1, 0.45, 2.65),
+          new THREE.MeshStandardMaterial({ color: 0xdc2626 })
+        );
+        stripe.position.y = -0.3;
+        btsTrainMesh.add(trainBody, stripe);
+        btsTrainMesh.position.set(-30, 11.2, -13);
+        worldGroup.add(btsTrainMesh);
+      } else if (zone.theme === 'yaowarat') {
+        const lanternMat = new THREE.MeshStandardMaterial({
+          color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 1.2
+        });
+        for (let x = -28; x <= 28; x += 12) {
+          const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.65, 12, 12), lanternMat);
+          lantern.position.set(x, 5.5, -12);
+          worldGroup.add(lantern);
+
+          if (x % 24 === 0) {
+            const pLight = new THREE.PointLight(0xf43f5e, 1.2, 22);
+            pLight.position.set(x, 5.0, -10);
+            worldGroup.add(pLight);
+          }
+        }
+      }
+
+      createNpc3D(-18, -11, '🏪 ร้านค้า & ช่างตีบวก', 0x10b981, 'shop');
+      createNpc3D(-10, -11, '👑 สมาคมเปลี่ยนอาชีพ (Lv.5+)', 0xf59e0b, 'job');
+      createNpc3D(-26, -10, '🛵 วินมอเตอร์ไซค์ (วาร์ป)', 0x38bdf8, 'map');
+
+      zone.portals.forEach(p => {
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(1.4, 2.1, 32),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(p.x, 0.06, p.z);
+        worldGroup.add(ring);
+
+        const labelEl = createProjectedLabel(p.label, '#7dd3fc', true);
+        portals.push({ ...p, mesh: ring, labelEl });
+      });
+    }
+
+    function createNpc3D(x, z, label, colorHex, action) {
+      const char3D = createArticulatedCharacter(false, colorHex, 1.05);
+      char3D.root.position.set(x, 0, z);
+      entitiesGroup.add(char3D.root);
+
+      const labelEl = createProjectedLabel(label, '#fde047', true);
+      npcs.push({ x, z, label, action, char3D, labelEl });
+    }
+
+    function createProjectedLabel(text, color = '#ffffff', isBold = false) {
+      const el = document.createElement('div');
+      el.className = `absolute -translate-x-1/2 -translate-y-full px-2 py-0.5 rounded bg-slate-950/80 border border-slate-700/80 text-[11px] whitespace-nowrap ${isBold ? 'font-bold' : ''}`;
+      el.style.color = color;
+      el.textContent = text;
+      overlayLayer.appendChild(el);
+      return el;
+    }
+
+    function spawnMonsterInZone(zone) {
+      const pool = zone.monsters;
+      let chosenId = pool[Math.floor(Math.random() * pool.length)];
+      const template = MONSTER_DB[chosenId];
+
+      if (template.isBoss && monsters.some(m => m.id === chosenId && m.hp > 0)) {
+        chosenId = pool[0];
+      }
+
+      const mData = MONSTER_DB[chosenId];
+      let mx, mz;
+      if (mData.isBoss) {
+        mx = zone.halfW - 12;
+        mz = (Math.random() * 10 - 5);
+      } else {
+        mx = -6 + Math.random() * (zone.halfW + 2);
+        mz = -10 + Math.random() * 24;
+      }
+
+      const meshObj = createMonster3D(mData);
+      meshObj.root.position.set(mx, 0, mz);
+      entitiesGroup.add(meshObj.root);
+
+      const hudEl = document.createElement('div');
+      hudEl.className = 'absolute -translate-x-1/2 -translate-y-full flex flex-col items-center pointer-events-none';
+      hudEl.innerHTML = `
+        <span class="text-[11px] font-bold px-1.5 rounded bg-slate-950/75 ${mData.isBoss ? 'text-amber-300' : 'text-slate-100'} whitespace-nowrap mb-0.5">
+          Lv.${mData.lv} ${mData.name}
+        </span>
+        <div class="${mData.isBoss ? 'w-24 h-2' : 'w-14 h-1.5'} bg-slate-900 rounded-full overflow-hidden border border-slate-700">
+          <div class="hp-fill h-full ${mData.isBoss ? 'bg-amber-500' : 'bg-rose-500'}" style="width:100%"></div>
+        </div>
+      `;
+      overlayLayer.appendChild(hudEl);
+
+      monsters.push({
+        uid: Math.random().toString(36).slice(2),
+        ...mData,
+        x: mx,
+        z: mz,
+        homeX: mx,
+        homeZ: mz,
+        hp: mData.maxHp,
+        atkTimer: 0,
+        stunTimer: 0,
+        hurtFlash: 0,
+        wanderTimer: Math.random() * 3,
+        wanderTarget: null,
+        meshObj,
+        hudEl,
+        hpFillEl: hudEl.querySelector('.hp-fill')
+      });
+    }
+
+    // =========================================================================
+    // 9. INPUT HANDLING (Original Keys + New [Q], [E], [P], [L] Shortcuts)
+    // =========================================================================
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT') return;
+      keys[e.code] = true;
+
+      if (e.code === 'Space') { e.preventDefault(); triggerManualAttack(); }
+      else if (e.code === 'Digit1') useClassSkill();
+      else if (e.code === 'Digit2') useConsumable('hp_pot');
+      else if (e.code === 'Digit3') useConsumable('sp_pot');
+      else if (e.code === 'KeyQ') useExtraSkill('overdrive');
+      else if (e.code === 'KeyE') useExtraSkill('meteor');
+      else if (e.code === 'KeyC') toggleWindow('statsWindow');
+      else if (e.code === 'KeyI') toggleWindow('inventoryWindow');
+      else if (e.code === 'KeyP') toggleWindow('petWindow');
+      else if (e.code === 'KeyJ') toggleWindow('jobWindow');
+      else if (e.code === 'KeyB') toggleWindow('shopWindow');
+      else if (e.code === 'KeyL') toggleWindow('dailyQuestWindow');
+      else if (e.code === 'KeyM') toggleWindow('mapWindow');
+      else if (e.code === 'Escape') closeAllWindows();
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      sfx.init();
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouseNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      mouseNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(mouseNDC, camera);
+      const hitPoint = new THREE.Vector3();
+      if (!raycaster.ray.intersectPlane(groundPlane, hitPoint)) return;
+
+      for (let i = lootDrops.length - 1; i >= 0; i--) {
+        const drop = lootDrops[i];
+        if (Math.hypot(hitPoint.x - drop.x, hitPoint.z - drop.z) <= 1.8) {
+          collectLoot(i);
+          return;
+        }
+      }
+
+      for (const npc of npcs) {
+        if (Math.hypot(hitPoint.x - npc.x, hitPoint.z - npc.z) <= 2.2) {
+          if (Math.hypot(player.x - npc.x, player.z - npc.z) <= 5.5) {
+            handleNpcAction(npc.action);
+          } else {
+            targetPos3D = { x: npc.x, z: npc.z + 2.2, onArrive: () => handleNpcAction(npc.action) };
+            targetMonster = null;
+          }
+          return;
+        }
+      }
+
+      for (const m of monsters) {
+        if (m.hp <= 0) continue;
+        if (Math.hypot(hitPoint.x - m.x, hitPoint.z - m.z) <= m.radius + 1.2) {
+          targetMonster = m;
+          targetPos3D = null;
+          return;
+        }
+      }
+
+      const zone = ZONES[player.zoneId];
+      targetMonster = null;
+      targetPos3D = {
+        x: Math.max(-zone.halfW + 2, Math.min(zone.halfW - 2, hitPoint.x)),
+        z: Math.max(-zone.halfD + 7.5, Math.min(zone.halfD - 4.5, hitPoint.z))
+      };
+      spawn3DRingEffect(targetPos3D.x, targetPos3D.z, 0x38bdf8, 1.3);
+    });
+
+    function handleNpcAction(action) {
+      if (action === 'shop') toggleWindow('shopWindow');
+      else if (action === 'job') toggleWindow('jobWindow');
+      else if (action === 'map') toggleWindow('mapWindow');
+    }
+
+    // =========================================================================
+    // 10. COMBAT, EXTRA MMORPG SKILLS [Q]/[E], & LEVELING
+    // =========================================================================
+    function triggerManualAttack() {
+      if (!targetMonster || targetMonster.hp <= 0) {
+        const nearest = getClosestMonster(14);
+        if (nearest) {
+          targetMonster = nearest;
+          targetPos3D = null;
+        }
+      }
+      if (targetMonster && attackCooldown <= 0) {
+        const dist = Math.hypot(targetMonster.x - player.x, targetMonster.z - player.z);
+        if (dist <= 3.6 + targetMonster.radius) {
+          performBasicAttack(targetMonster);
+        }
+      }
+    }
+
+    function performBasicAttack(monster) {
+      attackCooldown = 1 / derived.aspd;
+      swingAnim = 0.25;
+
+      player3D.root.rotation.y = Math.atan2(monster.x - player.x, monster.z - player.z);
+
+      const isCrit = Math.random() * 100 < derived.critChance;
+      const baseDmg = player.job === 'mystic' ? Math.max(derived.atk, derived.matk) : derived.atk;
+      const variance = 0.9 + Math.random() * 0.25;
+      let dmg = Math.max(1, Math.floor((baseDmg * variance) - (monster.def * 0.6)));
+      if (isCrit) dmg = Math.floor(dmg * 1.75);
+
+      damageMonster(monster, dmg, isCrit ? 'crit' : 'normal');
+      sfx.play(isCrit ? 'crit' : 'hit');
+      spawn3DSlashParticles(monster.x, 1.2, monster.z, isCrit ? 0xfbbf24 : 0xffffff, isCrit ? 10 : 6);
+    }
+
+    function useClassSkill() {
+      const jobInfo = JOBS[player.job];
+      const sk = jobInfo.skill;
+
+      if (skillCooldown > 0) {
+        addLog(`⏳ สกิล "${sk.name}" กำลังคูลดาวน์`, 'text-slate-400');
+        return;
+      }
+      if (player.sp < sk.spCost) {
+        addLog(`💧 SP ไม่เพียงพอสำหรับสกิล "${sk.name}"`, 'text-sky-400');
+        return;
+      }
+      if (player.job === 'merchant') {
+        if (player.money < 15) {
+          addLog('💸 เงินไม่พอสำหรับ "เปย์หนักจัดเต็ม" (ต้องการ ฿15)', 'text-amber-400');
+          return;
+        }
+        player.money -= 15;
+      }
+
+      player.sp -= sk.spCost;
+      skillCooldown = sk.cooldown;
+      swingAnim = 0.35;
+      sfx.play('skill');
+
+      spawnFloating3DText(player.x, 3.2, player.z, `${sk.icon} ${sk.name}!`, '#38bdf8', 16);
+
+      if (player.job === 'novice') {
+        const m = getClosestMonster(14);
+        if (m) {
+          const dmg = Math.max(1, Math.floor(derived.atk * 1.6 - m.def * 0.4));
+          damageMonster(m, dmg, 'skill');
+          spawn3DSlashParticles(m.x, 1.2, m.z, 0xfbbf24, 12);
+        }
+      } else if (player.job === 'brawler') {
+        spawn3DRingEffect(player.x, player.z, 0xef4444, 7.5);
+        monsters.forEach(m => {
+          if (m.hp > 0 && Math.hypot(m.x - player.x, m.z - player.z) <= 7.8) {
+            const dmg = Math.max(1, Math.floor(derived.atk * 2.4 - m.def * 0.4));
+            m.stunTimer = 2.0;
+            damageMonster(m, dmg, 'skill');
+          }
+        });
+      } else if (player.job === 'speedster') {
+        const m = targetMonster && targetMonster.hp > 0 ? targetMonster : getClosestMonster(16);
+        if (m) {
+          player.x = m.x - 1.8;
+          player.z = m.z;
+          player3D.root.position.set(player.x, 0, player.z);
+          targetMonster = m;
+          spawn3DRingEffect(m.x, m.z, 0xf97316, 4.5);
+          for (let i = 0; i < 3; i++) {
+            const dmg = Math.max(1, Math.floor(derived.atk * 0.9 - m.def * 0.3));
+            setTimeout(() => {
+              if (m.hp > 0) {
+                damageMonster(m, dmg, i === 2 ? 'crit' : 'skill');
+                spawn3DSlashParticles(m.x, 1.3, m.z, 0xf97316, 8);
+              }
+            }, i * 110);
+          }
+        }
+      } else if (player.job === 'merchant') {
+        spawn3DRingEffect(player.x, player.z, 0xeab308, 8.5);
+        monsters.forEach(m => {
+          if (m.hp > 0 && Math.hypot(m.x - player.x, m.z - player.z) <= 8.8) {
+            const dmg = Math.max(1, Math.floor(Math.max(derived.atk, derived.matk) * 3.2 - m.def * 0.3));
+            damageMonster(m, dmg, 'crit');
+            spawn3DSlashParticles(m.x, 1.5, m.z, 0xfde047, 12);
+          }
+        });
+      } else if (player.job === 'mystic') {
+        spawn3DRingEffect(player.x, player.z, 0xc084fc, 8.8);
+        const healAmt = Math.floor(derived.maxHp * 0.25);
+        player.hp = Math.min(derived.maxHp, player.hp + healAmt);
+        spawnFloating3DText(player.x, 2.6, player.z, `+${healAmt} HP`, '#4ade80', 15);
+        monsters.forEach(m => {
+          if (m.hp > 0 && Math.hypot(m.x - player.x, m.z - player.z) <= 9.0) {
+            const dmg = Math.max(1, Math.floor(derived.matk * 2.5 - m.def * 0.3));
+            damageMonster(m, dmg, 'skill');
+            spawn3DSlashParticles(m.x, 1.4, m.z, 0xe879f9, 12);
+          }
+        });
+      }
+      updateHUD();
+    }
+
+    // [NEW MMORPG] Extra Skills [Q] Overdrive & [E] Meteor Smash
+    function useExtraSkill(type) {
+      if (type === 'overdrive') {
+        if (qSkillCooldown > 0) return;
+        if (player.sp < 12) {
+          addLog('💧 SP ไม่พอสำหรับสกิลปลุกพลัง [Q] (ต้องการ 12 SP)', 'text-sky-400');
+          return;
+        }
+        player.sp -= 12;
+        qSkillCooldown = 14.0;
+        overdriveTimer = 8.0;
+        recalcStats(false);
+        sfx.play('skill');
+        spawn3DRingEffect(player.x, player.z, 0xf97316, 6.0);
+        spawnFloating3DText(player.x, 3.3, player.z, '🔥 ปลุกพลังจิตวิญญาณ (+35% ATK/ASPD)!', '#fb923c', 16);
+        addLog('🔥 เปิดใช้งานบัฟปลุกพลังจิตวิญญาณ 8 วินาที!', 'text-orange-300 font-bold');
+      } else if (type === 'meteor') {
+        if (eSkillCooldown > 0) return;
+        if (player.sp < 20) {
+          addLog('💧 SP ไม่พอสำหรับท่าใหญ่อัสนีบาต [E] (ต้องการ 20 SP)', 'text-sky-400');
+          return;
+        }
+        player.sp -= 20;
+        eSkillCooldown = 10.0;
+        swingAnim = 0.4;
+        sfx.play('crit');
+        spawn3DRingEffect(player.x, player.z, 0xa855f7, 10.5);
+        spawnFloating3DText(player.x, 3.5, player.z, '☄️ อัสนีบาตถล่มกรุง!', '#c084fc', 19);
+        monsters.forEach(m => {
+          if (m.hp > 0 && Math.hypot(m.x - player.x, m.z - player.z) <= 10.5) {
+            const power = Math.max(derived.atk, derived.matk);
+            const dmg = Math.max(1, Math.floor(power * 3.1 - m.def * 0.25));
+            damageMonster(m, dmg, 'crit');
+            spawn3DSlashParticles(m.x, 1.5, m.z, 0xc084fc, 14);
+          }
+        });
+      }
+      updateHUD();
+    }
+
+    function getClosestMonster(maxDist) {
+      let best = null, dMin = maxDist;
+      for (const m of monsters) {
+        if (m.hp <= 0) continue;
+        const d = Math.hypot(m.x - player.x, m.z - player.z);
+        if (d < dMin) { dMin = d; best = m; }
+      }
+      return best;
+    }
+
+    function damageMonster(monster, dmg, style) {
+      monster.hp -= dmg;
+      monster.hurtFlash = 0.14;
+      monster.aggroed = true;
+
+      // Record for DPS Meter
+      recentDamages.push({ time: performance.now(), dmg });
+
+      let color = '#ffffff';
+      let size = 15;
+      let prefix = '';
+      if (style === 'crit') { color = '#fde047'; size = 21; prefix = '💥 '; }
+      else if (style === 'skill') { color = '#38bdf8'; size = 19; prefix = '⚡ '; }
+
+      spawnFloating3DText(monster.x, 2.4 * (monster.scale || 1), monster.z, `${prefix}${dmg}`, color, size);
+
+      if (monster.hp <= 0) {
+        onMonsterKilled(monster);
+      }
+    }
+
+    function onMonsterKilled(monster) {
+      if (targetMonster && targetMonster.uid === monster.uid) {
+        targetMonster = null;
+      }
+
+      player.totalKills = (player.totalKills || 0) + 1;
+
+      entitiesGroup.remove(monster.meshObj.root);
+      monster.hudEl.remove();
+
+      gainExp(monster.exp);
+
+      const rawMoney = monster.money[0] + Math.floor(Math.random() * (monster.money[1] - monster.money[0] + 1));
+      const finalMoney = Math.floor(rawMoney * (1 + derived.moneyBonus / 100));
+      spawnLoot3D(monster.x + (Math.random() * 1.6 - 0.8), monster.z + (Math.random() * 1.6 - 0.8), 'money', null, finalMoney, `฿${finalMoney}`);
+
+      if (monster.drops) {
+        monster.drops.forEach(d => {
+          const finalChance = d.chance * (1 + derived.dropBonus / 100);
+          if (Math.random() < finalChance) {
+            const item = ITEM_DB[d.itemId];
+            if (item) {
+              spawnLoot3D(monster.x + (Math.random() * 2.2 - 1.1), monster.z + (Math.random() * 2.2 - 1.1), 'item', d.itemId, 1, `${item.icon} ${item.name}`);
+            }
+          }
+        });
+      }
+
+      const currentZoneId = player.zoneId;
+      setTimeout(() => {
+        if (player.zoneId === currentZoneId) {
+          spawnMonsterInZone(ZONES[currentZoneId]);
+        }
+      }, monster.isBoss ? 12000 : 4500);
+    }
+
+    function spawnLoot3D(x, z, type, itemId, amount, label) {
+      const geo = type === 'money' ? new THREE.CylinderGeometry(0.32, 0.32, 0.1, 14) : new THREE.BoxGeometry(0.55, 0.55, 0.55);
+      const mat = new THREE.MeshStandardMaterial({
+        color: type === 'money' ? 0xfbbf24 : 0xf472b6,
+        emissive: type === 'money' ? 0xd97706 : 0xdb2777,
+        emissiveIntensity: 0.5
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      if (type === 'money') mesh.rotation.x = Math.PI / 2;
+      mesh.position.set(x, 0.5, z);
+      entitiesGroup.add(mesh);
+
+      const labelEl = createProjectedLabel(label, type === 'money' ? '#34d399' : '#f472b6', true);
+      lootDrops.push({ x, z, type, itemId, amount, mesh, labelEl, life: 45 });
+    }
+
+    function collectLoot(index) {
+      const drop = lootDrops[index];
+      entitiesGroup.remove(drop.mesh);
+      drop.labelEl.remove();
+      lootDrops.splice(index, 1);
+
+      if (drop.type === 'money') {
+        player.money += drop.amount;
+        sfx.play('coin');
+        spawnFloating3DText(player.x, 2.3, player.z, `+฿${drop.amount}`, '#34d399', 14);
+      } else if (drop.type === 'item') {
+        addItemToInventory(drop.itemId, 1);
+        const item = ITEM_DB[drop.itemId];
+        sfx.play('coin');
+        spawnFloating3DText(player.x, 2.3, player.z, `ได้รับ ${item.name}`, '#f472b6', 14);
+        addLog(`🎁 เก็บไอเทม: ${item.icon} ${item.name}`, 'text-pink-300');
+      }
+      updateAllUI();
+    }
+
+    function gainExp(amount) {
+      player.exp += amount;
+      spawnFloating3DText(player.x, 2.8, player.z, `+${amount} EXP`, '#fbbf24', 13);
+
+      let leveledUp = false;
+      while (player.exp >= player.nextExp) {
+        player.exp -= player.nextExp;
+        player.level += 1;
+        player.nextExp = Math.floor(100 * Math.pow(1.26, player.level - 1));
+        player.statPoints += 3;
+        leveledUp = true;
+      }
+
+      if (leveledUp) {
+        recalcStats(true);
+        sfx.play('levelup');
+        spawn3DRingEffect(player.x, player.z, 0xfbbf24, 6.5);
+        spawnFloating3DText(player.x, 3.6, player.z, `🎉 LEVEL UP! Lv.${player.level}`, '#fde047', 22);
+        addLog(`🎉 ยินดีด้วย! คุณอัปเลเวลเป็น Lv.${player.level} (+3 แต้มสเตตัส)`, 'text-amber-300 font-bold');
+
+        if (player.level === 5 && player.job === 'novice') {
+          addLog('👑 ปลดล็อกระบบเปลี่ยนอาชีพแล้ว! กดปุ่ม [อาชีพ J] เพื่อเลือกสายอาชีพ!', 'text-emerald-300 font-bold');
+        }
+        saveGame(false);
+      }
+      updateAllUI();
+    }
+
+    // =========================================================================
+    // 11. INVENTORY, SHOP, UPGRADE, JOB, PETS & QUESTS
+    // =========================================================================
+    function addItemToInventory(itemId, amount = 1) {
+      const existing = player.inventory.find(i => i.itemId === itemId);
+      if (existing) existing.amount += amount;
+      else player.inventory.push({ itemId, amount });
+    }
+
+    function useConsumable(itemId) {
+      const idx = player.inventory.findIndex(i => i.itemId === itemId);
+      if (idx === -1) {
+        addLog(`❌ ไม่มี ${ITEM_DB[itemId]?.name || 'ไอเทม'} ในกระเป๋า`, 'text-slate-400');
+        return;
+      }
+      const item = ITEM_DB[itemId];
+      if (item.healHp) {
+        if (player.hp >= derived.maxHp) return;
+        player.hp = Math.min(derived.maxHp, player.hp + item.healHp);
+        spawnFloating3DText(player.x, 2.4, player.z, `+${item.healHp} HP`, '#4ade80', 15);
+      }
+      if (item.healSp) {
+        if (player.sp >= derived.maxSp) return;
+        player.sp = Math.min(derived.maxSp, player.sp + item.healSp);
+        spawnFloating3DText(player.x, 2.4, player.z, `+${item.healSp} SP`, '#38bdf8', 15);
+      }
+
+      player.inventory[idx].amount -= 1;
+      if (player.inventory[idx].amount <= 0) player.inventory.splice(idx, 1);
+      sfx.play('heal');
+      updateAllUI();
+    }
+
+    function equipItem(invIndex) {
+      const entry = player.inventory[invIndex];
+      if (!entry) return;
+      const item = ITEM_DB[entry.itemId];
+      if (!item) return;
+
+      if (item.type === 'consumable') {
+        useConsumable(item.id);
+        return;
+      }
+
+      const slot = item.type;
+      const currentEquipped = player.equipment[slot];
+
+      entry.amount -= 1;
+      if (entry.amount <= 0) player.inventory.splice(invIndex, 1);
+      if (currentEquipped) addItemToInventory(currentEquipped, 1);
+
+      player.equipment[slot] = item.id;
+      if (slot === 'weapon') player.weaponUpgrade = 0;
+
+      recalcStats(false);
+      updatePlayer3DAppearance();
+      sfx.play('coin');
+      addLog(`🛡️ สวมใส่ ${item.icon} ${item.name} (อัปเดตโมเดล 3D แล้ว)`, 'text-sky-300');
+      updateAllUI();
+    }
+
+    function unequipSlot(slot) {
+      const itemId = player.equipment[slot];
+      if (!itemId) return;
+      addItemToInventory(itemId, 1);
+      player.equipment[slot] = null;
+      if (slot === 'weapon') player.weaponUpgrade = 0;
+      recalcStats(false);
+      updatePlayer3DAppearance();
+      updateAllUI();
+    }
+
+    function buyShopItem(itemId) {
+      const item = ITEM_DB[itemId];
+      if (!item) return;
+      if (player.money < item.price) {
+        addLog(`💸 เงินไม่พอซื้อ ${item.name} (ต้องการ ฿${item.price})`, 'text-rose-400');
+        return;
+      }
+      player.money -= item.price;
+      addItemToInventory(itemId, 1);
+      sfx.play('coin');
+      addLog(`🛍️ ซื้อ ${item.icon} ${item.name} (-฿${item.price})`, 'text-emerald-300');
+      updateAllUI();
+      saveGame(false);
+    }
+
+    function upgradeWeapon() {
+      const wId = player.equipment.weapon;
+      if (!wId) {
+        addLog('❌ กรุณาสวมใส่อาวุธก่อนทำการตีบวก', 'text-rose-400');
+        return;
+      }
+      if (player.weaponUpgrade >= 10) {
+        addLog('⭐ อาวุธของคุณตีบวกถึงระดับสูงสุด (+10) แล้ว!', 'text-amber-300');
+        return;
+      }
+      const cost = (player.weaponUpgrade + 1) * 60;
+      if (player.money < cost) {
+        addLog(`💸 เงินไม่พอสำหรับค่าตีบวก (ต้องการ ฿${cost})`, 'text-rose-400');
+        return;
+      }
+
+      player.money -= cost;
+      const successRate = player.weaponUpgrade < 4 ? 1.0 : (player.weaponUpgrade < 7 ? 0.8 : 0.65);
+
+      if (Math.random() <= successRate) {
+        player.weaponUpgrade += 1;
+        recalcStats(false);
+        updatePlayer3DAppearance();
+        sfx.play('levelup');
+        addLog(`✨ ตีบวกสำเร็จ! ${ITEM_DB[wId].name} กลายเป็น +${player.weaponUpgrade}!`, 'text-amber-300 font-bold');
+      } else {
+        sfx.play('hit');
+        addLog(`💨 ตีบวกล้มเหลว! ช่างซ่อมทำประแจหลุดมือ (ระดับไม่ลด)`, 'text-slate-400');
+      }
+      updateAllUI();
+      saveGame(false);
+    }
+
+    function allocateStat(statKey) {
+      if (player.statPoints <= 0) return;
+      player.stats[statKey] += 1;
+      player.statPoints -= 1;
+      recalcStats(false);
+      sfx.play('coin');
+      updateAllUI();
+    }
+
+    function changeJob(jobId) {
+      if (player.level < 5) {
+        addLog('⚠️ ต้องมีเลเวล 5 ขึ้นไปจึงจะเปลี่ยนอาชีพได้!', 'text-amber-400');
+        return;
+      }
+      if (player.job === jobId) return;
+
+      player.job = jobId;
+      recalcStats(true);
+      updatePlayer3DAppearance();
+      sfx.play('levelup');
+      spawn3DRingEffect(player.x, player.z, 0xfbbf24, 7.5);
+      spawnFloating3DText(player.x, 3.2, player.z, `👑 เปลี่ยนอาชีพ: ${JOBS[jobId].shortName}!`, '#fde047', 20);
+      addLog(`👑 ยินดีด้วย! คุณเปลี่ยนอาชีพเป็น "${JOBS[jobId].name}" เรียบร้อย!`, 'text-amber-300 font-bold');
+      toggleWindow('jobWindow');
+      updateAllUI();
+      saveGame(false);
+    }
+
+    // [NEW MMORPG] Pet & Title Functions
+    function selectOrBuyPet(petId) {
+      const pet = PET_DB[petId];
+      if (!pet) return;
+      if (player.ownedPets.includes(petId)) {
+        player.activePet = petId;
+        recalcStats(false);
+        updatePet3DAppearance();
+        sfx.play('coin');
+        addLog(`🐾 เรียกใช้งานสัตว์เลี้ยง: ${pet.icon} ${pet.name}`, 'text-pink-300');
+      } else {
+        if (player.money < pet.price) {
+          addLog(`💸 เงินไม่พอรับเลี้ยง ${pet.name} (ต้องการ ฿${pet.price})`, 'text-rose-400');
+          return;
+        }
+        player.money -= pet.price;
+        player.ownedPets.push(petId);
+        player.activePet = petId;
+        recalcStats(false);
+        updatePet3DAppearance();
+        sfx.play('levelup');
+        addLog(`🎉 รับเลี้ยงสัตว์เลี้ยงใหม่: ${pet.icon} ${pet.name}!`, 'text-pink-300 font-bold');
+      }
+      updateAllUI();
+      saveGame(false);
+    }
+
+    function selectTitle(titleId) {
+      if (!player.unlockedTitles.includes(titleId)) return;
+      player.activeTitle = titleId;
+      recalcStats(false);
+      updatePlayer3DAppearance();
+      sfx.play('coin');
+      addLog(`🏅 เปลี่ยนฉายาเป็น « ${TITLE_DB[titleId].name} »`, 'text-sky-300');
+      updateAllUI();
+      saveGame(false);
+    }
+
+    // [NEW MMORPG] Claim Daily Quest Reward
+    function claimQuest(questId) {
+      const q = QUEST_DB.find(item => item.id === questId);
+      if (!q || player.claimedQuests.includes(questId)) return;
+
+      const progress = q.type === 'kills' ? player.totalKills : (q.type === 'money' ? player.money : player.level);
+      if (progress < q.target) return;
+
+      player.claimedQuests.push(questId);
+      player.money += q.rewardMoney;
+      if (q.unlockTitle && !player.unlockedTitles.includes(q.unlockTitle)) {
+        player.unlockedTitles.push(q.unlockTitle);
+        player.activeTitle = q.unlockTitle;
+        updatePlayer3DAppearance();
+        addLog(`🏅 ปลดล็อกฉายาใหม่: « ${TITLE_DB[q.unlockTitle].name} »!`, 'text-amber-300 font-bold');
+      }
+      gainExp(q.rewardExp);
+      sfx.play('levelup');
+      addLog(`🎁 รับรางวัลภารกิจ "${q.title}" (+฿${q.rewardMoney}, +${q.rewardExp} EXP)`, 'text-emerald-300 font-bold');
+      updateAllUI();
+      saveGame(false);
+    }
+
+    // =========================================================================
+    // 12. 3D PARTICLE & PROJECTED HTML EFFECTS
+    // =========================================================================
+    function projectToScreen(x, y, z) {
+      const vec = new THREE.Vector3(x, y, z);
+      vec.project(camera);
+      if (vec.z > 1) return null;
+      return {
+        x: (vec.x * 0.5 + 0.5) * window.innerWidth,
+        y: (-(vec.y * 0.5) + 0.5) * window.innerHeight
+      };
+    }
+
+    function spawnFloating3DText(x, y, z, text, color = '#ffffff', size = 15) {
+      const pos = projectToScreen(x, y, z);
+      if (!pos) return;
+      const el = document.createElement('div');
+      el.className = 'floating-dmg';
+      el.style.left = `${pos.x}px`;
+      el.style.top = `${pos.y}px`;
+      el.style.color = color;
+      el.style.fontSize = `${size}px`;
+      el.textContent = text;
+      overlayLayer.appendChild(el);
+      setTimeout(() => el.remove(), 1050);
+    }
+
+    function spawn3DRingEffect(x, z, colorHex, maxRadius) {
+      const geo = new THREE.RingGeometry(0.4, 0.75, 32);
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(x, 0.08, z);
+      fxGroup.add(mesh);
+      activeEffects3D.push({ type: 'ring', mesh, maxRadius, life: 0.4, maxLife: 0.4 });
+    }
+
+    function spawn3DSlashParticles(x, y, z, colorHex, count = 8) {
+      for (let i = 0; i < count; i++) {
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.18, 0.18, 0.18),
+          new THREE.MeshBasicMaterial({ color: colorHex })
+        );
+        mesh.position.set(x, y, z);
+        fxGroup.add(mesh);
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 3 + Math.random() * 6;
+        activeEffects3D.push({
+          type: 'spark', mesh,
+          vx: Math.cos(ang) * spd,
+          vy: 2 + Math.random() * 4,
+          vz: Math.sin(ang) * spd,
+          life: 0.35
+        });
+      }
+    }
+
+    function addLog(htmlText, colorClass = 'text-slate-200') {
+      const log = document.getElementById('combatLog');
+      const div = document.createElement('div');
+      div.className = `bg-slate-950/75 border border-slate-800/80 px-2.5 py-1 rounded-lg backdrop-blur-sm transition-opacity duration-500 ${colorClass}`;
+      div.innerHTML = htmlText;
+      log.appendChild(div);
+      while (log.children.length > 4) log.removeChild(log.firstChild);
+      setTimeout(() => {
+        div.style.opacity = '0';
+        setTimeout(() => div.remove(), 500);
+      }, 4500);
+    }
+
+    // =========================================================================
+    // 13. UI WINDOWS RENDERING
+    // =========================================================================
+    const WINDOW_IDS = ['statsWindow', 'inventoryWindow', 'jobWindow', 'shopWindow', 'mapWindow', 'petWindow', 'dailyQuestWindow'];
+
+    function toggleWindow(id) {
+      const el = document.getElementById(id);
+      const isHidden = el.classList.contains('hidden');
+      closeAllWindows();
+      if (isHidden) {
+        el.classList.remove('hidden');
+        renderWindowContent(id);
+      }
+    }
+
+    function closeAllWindows() {
+      WINDOW_IDS.forEach(w => document.getElementById(w).classList.add('hidden'));
+    }
+
+    function renderWindowContent(id) {
+      if (id === 'statsWindow') renderStatsWindow();
+      else if (id === 'inventoryWindow') renderInventoryWindow();
+      else if (id === 'jobWindow') renderJobWindow();
+      else if (id === 'shopWindow') renderShopWindow();
+      else if (id === 'mapWindow') renderMapWindow();
+      else if (id === 'petWindow') renderPetWindow();
+      else if (id === 'dailyQuestWindow') renderDailyQuestWindow();
+    }
+
+    function updateAllUI() {
+      updateHUD();
+      WINDOW_IDS.forEach(id => {
+        if (!document.getElementById(id).classList.contains('hidden')) renderWindowContent(id);
+      });
+    }
+
+    function updateHUD() {
+      const job = JOBS[player.job];
+      document.getElementById('hudAvatarIcon').textContent = job.icon;
+      document.getElementById('hudLevelBadge').textContent = `Lv.${player.level}`;
+      document.getElementById('hudName').textContent = player.name;
+      document.getElementById('hudMoney').textContent = `฿ ${player.money.toLocaleString()}`;
+      document.getElementById('hudJob').textContent = job.name;
+      document.getElementById('hudCombatPower').textContent = derived.combatPower.toLocaleString();
+
+      const spBadge = document.getElementById('hudStatPointsBadge');
+      const spDot = document.getElementById('menuStatDot');
+      if (player.statPoints > 0) {
+        spBadge.classList.remove('hidden');
+        spBadge.textContent = `+${player.statPoints} แต้ม!`;
+        spDot.classList.remove('hidden');
+      } else {
+        spBadge.classList.add('hidden');
+        spDot.classList.add('hidden');
+      }
+
+      // Check Quest Ready Dot
+      const hasClaimable = QUEST_DB.some(q => {
+        if (player.claimedQuests.includes(q.id)) return false;
+        const prog = q.type === 'kills' ? player.totalKills : (q.type === 'money' ? player.money : player.level);
+        return prog >= q.target;
+      });
+      const qDot = document.getElementById('questReadyDot');
+      if (hasClaimable) qDot.classList.remove('hidden');
+      else qDot.classList.add('hidden');
+
+      const jobBtn = document.getElementById('jobMenuBtn');
+      if (player.level >= 5 && player.job === 'novice') jobBtn.classList.add('job-ready-pulse');
+      else jobBtn.classList.remove('job-ready-pulse');
+
+      document.getElementById('hudHpText').textContent = `${Math.ceil(player.hp)} / ${derived.maxHp}`;
+      document.getElementById('hudHpBar').style.width = `${Math.max(0, Math.min(100, (player.hp / derived.maxHp) * 100))}%`;
+
+      document.getElementById('hudSpText').textContent = `${Math.ceil(player.sp)} / ${derived.maxSp}`;
+      document.getElementById('hudSpBar').style.width = `${Math.max(0, Math.min(100, (player.sp / derived.maxSp) * 100))}%`;
+
+      const expPct = Math.floor((player.exp / player.nextExp) * 100);
+      document.getElementById('hudExpText').textContent = `${expPct}% (${player.exp}/${player.nextExp})`;
+      document.getElementById('hudExpBar').style.width = `${Math.min(100, expPct)}%`;
+
+      document.getElementById('skillIcon').textContent = job.skill.icon;
+      document.getElementById('skillLabel').textContent = `${job.skill.name.slice(0, 7)} [1]`;
+
+      const hpPot = player.inventory.find(i => i.itemId === 'hp_pot');
+      const spPot = player.inventory.find(i => i.itemId === 'sp_pot');
+      document.getElementById('hpPotCount').textContent = hpPot ? hpPot.amount : 0;
+      document.getElementById('spPotCount').textContent = spPot ? spPot.amount : 0;
+
+      const buffBadge = document.getElementById('hudActiveBuffBadge');
+      if (overdriveTimer > 0) buffBadge.classList.remove('hidden');
+      else buffBadge.classList.add('hidden');
+
+      const qEl = document.getElementById('questText');
+      if (player.level < 5) {
+        qEl.innerHTML = `เก็บเลเวลในซอย 3D ให้ถึง <span class="text-amber-300 font-bold">Lv.5</span> (ตอนนี้ Lv.${player.level}) เพื่อปลดล็อก <span class="text-emerald-300 font-bold">เปลี่ยนอาชีพ</span>!`;
+      } else if (player.job === 'novice') {
+        qEl.innerHTML = `🎉 คุณเลเวล 5 แล้ว! กดเมนู <span class="text-amber-300 font-bold">[อาชีพ J]</span> เพื่อเปลี่ยนอาชีพและชุด 3D!`;
+      } else if (player.level < 10) {
+        qEl.innerHTML = `เดินทางไป <span class="text-sky-300 font-bold">สถานี BTS สยาม</span> และปราบ <span class="text-rose-300 font-bold">หัวหน้าวินจอมโหด</span>!`;
+      } else {
+        qEl.innerHTML = `ท้าทาย <span class="text-purple-300 font-bold">ตรอกเยาวราชยามค่ำคืน</span> และโค่น <span class="text-rose-400 font-bold">เจ้าพ่อมาเฟีย</span>!`;
+      }
+    }
+
+    function renderStatsWindow() {
+      document.getElementById('statPointsValue').textContent = player.statPoints;
+      const statMeta = [
+        { key: 'str', label: 'STR (พลังโจมตี)', desc: 'เพิ่มพลังโจมตีกายภาพ' },
+        { key: 'agi', label: 'AGI (ความเร็ว)', desc: 'เพิ่มความเร็วโจมตีและเดิน' },
+        { key: 'vit', label: 'VIT (ความอึด)', desc: 'เพิ่ม HP สูงสุดและพลังป้องกัน' },
+        { key: 'int', label: 'INT (สติปัญญา)', desc: 'เพิ่มพลังเวทย์และ SP สูงสุด' },
+        { key: 'dex', label: 'DEX (ความแม่นยำ)', desc: 'เพิ่มโจมตีและโอกาสคริติคอล' },
+        { key: 'luk', label: 'LUK (โชคลาภ)', desc: 'เพิ่มคริติคอล เงิน และโอกาสดรอป' }
+      ];
+
+      document.getElementById('statsList').innerHTML = statMeta.map(s => `
+        <div class="flex items-center justify-between bg-slate-900/80 border border-slate-800 px-3 py-2 rounded-xl">
+          <div>
+            <div class="text-xs font-bold text-slate-100">${s.label}</div>
+            <div class="text-[10px] text-slate-400">${s.desc}</div>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="text-sm font-extrabold text-amber-300">${player.stats[s.key]}</span>
+            <button onclick="allocateStat('${s.key}')" ${player.statPoints <= 0 ? 'disabled' : ''}
+              class="w-7 h-7 rounded-lg font-bold text-sm flex items-center justify-center transition
+              ${player.statPoints > 0 ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 cursor-pointer' : 'bg-slate-800 text-slate-600 cursor-not-allowed'}">
+              +
+            </button>
+          </div>
+        </div>
+      `).join('');
+
+      document.getElementById('derivedAtk').textContent = derived.atk;
+      document.getElementById('derivedMatk').textContent = derived.matk;
+      document.getElementById('derivedDef').textContent = derived.def;
+      document.getElementById('derivedCrit').textContent = `${derived.critChance}%`;
+      document.getElementById('derivedAspd').textContent = `${derived.aspd}/วิ`;
+      document.getElementById('derivedLuk').textContent = `+${derived.moneyBonus}%`;
+    }
+
+    function renderInventoryWindow() {
+      const slotNames = [
+        { key: 'weapon', label: 'อาวุธ 3D' },
+        { key: 'armor', label: 'เสื้อเกราะ 3D' },
+        { key: 'shoes', label: 'รองเท้า 3D' },
+        { key: 'accessory', label: 'เครื่องราง' },
+        { key: 'wings', label: 'ปีกแฟชั่น 3D' }
+      ];
+
+      document.getElementById('equippedSlots').innerHTML = slotNames.map(s => {
+        const itemId = player.equipment[s.key];
+        const item = itemId ? ITEM_DB[itemId] : null;
+        const upg = (s.key === 'weapon' && player.weaponUpgrade > 0) ? ` +${player.weaponUpgrade}` : '';
+        return `
+          <div onclick="unequipSlot('${s.key}')" class="mmo-slot rounded-xl p-2 flex flex-col items-center justify-center text-center cursor-pointer min-h-[76px]">
+            <span class="text-[10px] text-slate-400 mb-1">${s.label}</span>
+            ${item ? `
+              <span class="text-2xl">${item.icon}</span>
+              <span class="text-[10px] font-semibold text-amber-300 leading-tight mt-1">${item.name}${upg}</span>
+            ` : `<span class="text-xs text-slate-600">- ว่าง -</span>`}
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('bagCountText').textContent = `${player.inventory.length} ช่อง`;
+      const grid = document.getElementById('inventoryGrid');
+      if (player.inventory.length === 0) {
+        grid.innerHTML = `<div class="col-span-full text-center py-8 text-xs text-slate-500">ไม่มีไอเทมในกระเป๋า</div>`;
+        return;
+      }
+
+      grid.innerHTML = player.inventory.map((entry, idx) => {
+        const item = ITEM_DB[entry.itemId];
+        if (!item) return '';
+        return `
+          <div onclick="equipItem(${idx})" title="${item.name}: ${item.desc}"
+            class="mmo-slot rounded-xl p-2 flex flex-col items-center justify-center text-center cursor-pointer relative">
+            <span class="text-2xl">${item.icon}</span>
+            <span class="text-[10px] font-medium text-slate-200 truncate w-full mt-1">${item.name}</span>
+            ${entry.amount > 1 ? `<span class="absolute top-1 right-1.5 text-[10px] font-bold bg-slate-950/90 text-amber-300 px-1 rounded">x${entry.amount}</span>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderJobWindow() {
+      const currentJob = JOBS[player.job];
+      document.getElementById('jobCurrentStatus').textContent = `Lv.${player.level} | อาชีพปัจจุบัน: ${currentJob.name}`;
+
+      const selectableJobs = ['brawler', 'speedster', 'merchant', 'mystic'];
+      document.getElementById('jobCardsGrid').innerHTML = selectableJobs.map(jId => {
+        const j = JOBS[jId];
+        const isCurrent = player.job === jId;
+        const canSelect = player.level >= 5 && !isCurrent;
+
+        return `
+          <div class="bg-slate-900/90 border ${isCurrent ? 'border-emerald-400' : 'border-slate-700'} rounded-xl p-3.5 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center gap-2.5 mb-2">
+                <div class="w-11 h-11 rounded-xl flex items-center justify-center text-2xl" style="background:${j.color}33; border:1px solid ${j.color}">
+                  ${j.icon}
+                </div>
+                <div>
+                  <h4 class="text-sm font-bold text-white">${j.name}</h4>
+                  <span class="text-[11px] font-medium text-amber-300">${j.bonus}</span>
+                </div>
+              </div>
+              <p class="text-xs text-slate-300 mb-2">${j.desc}</p>
+              <div class="bg-slate-950/80 p-2 rounded-lg border border-slate-800 text-[11px] mb-3">
+                <span class="font-bold text-sky-300">${j.skill.icon} สกิล: ${j.skill.name}</span>
+                <p class="text-slate-400 mt-0.5">${j.skill.desc}</p>
+              </div>
+            </div>
+            <button onclick="changeJob('${jId}')" ${!canSelect ? 'disabled' : ''}
+              class="w-full py-2 rounded-lg text-xs font-bold transition
+              ${isCurrent ? 'bg-emerald-600/30 text-emerald-300 border border-emerald-500/40' :
+                canSelect ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 cursor-pointer' :
+                'bg-slate-800 text-slate-500 cursor-not-allowed'}">
+              ${isCurrent ? '✔ อาชีพปัจจุบันของคุณ' : (player.level < 5 ? '🔒 ต้องการเลเวล 5' : 'เลือกเปลี่ยนอาชีพนี้')}
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderShopWindow() {
+      document.getElementById('shopMoneyDisplay').textContent = `เงินของคุณ: ฿ ${player.money.toLocaleString()}`;
+
+      const wId = player.equipment.weapon;
+      const upgEl = document.getElementById('upgradeSection');
+      if (!wId) {
+        upgEl.innerHTML = `<span class="text-xs text-slate-400">คุณยังไม่ได้สวมใส่อาวุธ</span>`;
+      } else {
+        const wItem = ITEM_DB[wId];
+        const cost = (player.weaponUpgrade + 1) * 60;
+        const isMax = player.weaponUpgrade >= 10;
+        upgEl.innerHTML = `
+          <div class="flex items-center gap-3">
+            <span class="text-3xl">${wItem.icon}</span>
+            <div>
+              <div class="text-sm font-bold text-white">${wItem.name} <span class="text-amber-400">+${player.weaponUpgrade}</span></div>
+              <div class="text-[11px] text-slate-400">โบนัสตีบวก: +${player.weaponUpgrade * 5} ATK / +${player.weaponUpgrade * 4} MATK</div>
+            </div>
+          </div>
+          <button onclick="upgradeWeapon()" ${isMax ? 'disabled' : ''}
+            class="px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition
+            ${isMax ? 'bg-slate-800 text-slate-500' : 'bg-amber-500 hover:bg-amber-400 text-slate-950 cursor-pointer'}">
+            ${isMax ? 'MAX (+10)' : `ตีบวก (฿${cost})`}
+          </button>
+        `;
+      }
+
+      document.getElementById('shopItemsGrid').innerHTML = SHOP_STOCK.map(id => {
+        const item = ITEM_DB[id];
+        const statBadges = [];
+        if (item.atk) statBadges.push(`ATK +${item.atk}`);
+        if (item.matk) statBadges.push(`MATK +${item.matk}`);
+        if (item.def) statBadges.push(`DEF +${item.def}`);
+        if (item.hp) statBadges.push(`HP +${item.hp}`);
+        if (item.agi) statBadges.push(`AGI +${item.agi}`);
+        if (item.crit) statBadges.push(`CRIT +${item.crit}%`);
+        if (item.luk) statBadges.push(`LUK +${item.luk}`);
+        if (item.healHp) statBadges.push(`ฟื้น HP +${item.healHp}`);
+        if (item.healSp) statBadges.push(`ฟื้น SP +${item.healSp}`);
+
+        return `
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="text-2xl shrink-0">${item.icon}</span>
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-white truncate">${item.name}</div>
+                <div class="text-[10px] text-amber-300 truncate">${statBadges.join(' • ')}</div>
+              </div>
+            </div>
+            <button onclick="buyShopItem('${id}')"
+              class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0 cursor-pointer">
+              ฿${item.price}
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderMapWindow() {
+      document.getElementById('zoneCardsList').innerHTML = ZONES.map(z => {
+        const isHere = player.zoneId === z.id;
+        return `
+          <div class="bg-slate-900/90 border ${isHere ? 'border-sky-400' : 'border-slate-700'} rounded-xl p-3.5 flex items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-sm font-bold text-white">${z.name}</span>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">${z.levelRec}</span>
+              </div>
+              <p class="text-xs text-slate-400 mt-1">${z.desc}</p>
+            </div>
+            <button onclick="warpToZone(${z.id})" ${isHere ? 'disabled' : ''}
+              class="px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition
+              ${isHere ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40' : 'bg-sky-500 hover:bg-sky-400 text-slate-950 cursor-pointer'}">
+              ${isHere ? 'อยู่ที่นี่' : 'ไปโซนนี้ 🛵'}
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // [NEW MMORPG] Render Pet & Title Window
+    function renderPetWindow() {
+      document.getElementById('petCardsGrid').innerHTML = Object.values(PET_DB).map(pet => {
+        const owned = player.ownedPets.includes(pet.id);
+        const active = player.activePet === pet.id;
+        return `
+          <div class="bg-slate-900/90 border ${active ? 'border-pink-400' : 'border-slate-700'} rounded-xl p-3 flex flex-col justify-between">
+            <div class="flex items-center gap-2.5 mb-2">
+              <span class="text-3xl">${pet.icon}</span>
+              <div>
+                <div class="text-sm font-bold text-white">${pet.name}</div>
+                <div class="text-[11px] text-amber-300">${pet.bonusText}</div>
+              </div>
+            </div>
+            <button onclick="selectOrBuyPet('${pet.id}')"
+              class="w-full py-1.5 rounded-lg text-xs font-bold transition
+              ${active ? 'bg-pink-500/30 text-pink-200 border border-pink-400/50' :
+                owned ? 'bg-slate-700 hover:bg-slate-600 text-white cursor-pointer' :
+                'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer'}">
+              ${active ? '✔ กำลังติดตามอยู่' : (owned ? 'เรียกใช้งานสัตว์เลี้ยง' : `รับเลี้ยง (฿${pet.price})`)}
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('titleCardsGrid').innerHTML = Object.values(TITLE_DB).map(t => {
+        const unlocked = player.unlockedTitles.includes(t.id);
+        const active = player.activeTitle === t.id;
+        return `
+          <div class="bg-slate-900/90 border ${active ? 'border-sky-400' : 'border-slate-800'} rounded-xl p-2.5 flex items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold" style="color:${t.color}">« ${t.name} »</div>
+              <div class="text-[10px] text-slate-300">${t.bonusText}</div>
+              <div class="text-[10px] text-slate-500">${t.unlockText}</div>
+            </div>
+            <button onclick="selectTitle('${t.id}')" ${!unlocked || active ? 'disabled' : ''}
+              class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold shrink-0
+              ${active ? 'bg-sky-500/20 text-sky-300' : unlocked ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 cursor-pointer' : 'bg-slate-800 text-slate-600'}">
+              ${active ? 'สวมใส่อยู่' : unlocked ? 'สวมใส่' : '🔒 ล็อก'}
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // [NEW MMORPG] Render Daily Quests Window
+    function renderDailyQuestWindow() {
+      document.getElementById('dailyQuestsList').innerHTML = QUEST_DB.map(q => {
+        const claimed = player.claimedQuests.includes(q.id);
+        const rawProg = q.type === 'kills' ? player.totalKills : (q.type === 'money' ? player.money : player.level);
+        const prog = Math.min(q.target, rawProg);
+        const done = rawProg >= q.target;
+
+        return `
+          <div class="bg-slate-900/90 border ${claimed ? 'border-slate-800 opacity-60' : done ? 'border-emerald-400' : 'border-slate-700'} rounded-xl p-3.5 flex items-center justify-between gap-3">
+            <div class="flex-1">
+              <div class="text-sm font-bold text-white">${q.title}</div>
+              <div class="text-xs text-slate-400">${q.desc} (${prog.toLocaleString()} / ${q.target.toLocaleString()})</div>
+              <div class="text-[11px] text-amber-300 mt-1">
+                รางวัล: ฿${q.rewardMoney} • ${q.rewardExp} EXP ${q.unlockTitle ? `• ฉายา « ${TITLE_DB[q.unlockTitle].name} »` : ''}
+              </div>
+            </div>
+            <button onclick="claimQuest('${q.id}')" ${!done || claimed ? 'disabled' : ''}
+              class="px-3 py-2 rounded-xl text-xs font-bold shrink-0
+              ${claimed ? 'bg-slate-800 text-slate-500' : done ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer animate-pulse' : 'bg-slate-800 text-slate-400'}">
+              ${claimed ? 'รับแล้ว ✔' : done ? 'รับรางวัล!' : 'กำลังทำ'}
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function warpToZone(zoneId) {
+      closeAllWindows();
+      enterZone(zoneId);
+    }
+
+    // =========================================================================
+    // 14. MAIN 3D SIMULATION, MINI-RADAR & RENDER LOOP
+    // =========================================================================
+    let lastTime = performance.now();
+    const radarCanvas = document.getElementById('miniRadarCanvas');
+    const radarCtx = radarCanvas ? radarCanvas.getContext('2d') : null;
+
+    function animate(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      updateWorld(dt, now);
+      updateProjectedOverlays();
+      drawMiniRadar();
+      renderer.render(scene, camera);
+
+      requestAnimationFrame(animate);
+    }
+
+    function drawMiniRadar() {
+      if (!radarCtx) return;
+      const zone = ZONES[player.zoneId];
+      const w = 64, h = 64;
+      radarCtx.clearRect(0, 0, w, h);
+
+      // Grid lines
+      radarCtx.strokeStyle = 'rgba(251, 191, 36, 0.15)';
+      radarCtx.lineWidth = 1;
+      radarCtx.strokeRect(1, 1, w - 2, h - 2);
+
+      const toRadarX = (wx) => ((wx + zone.halfW) / (zone.halfW * 2)) * w;
+      const toRadarY = (wz) => ((wz + zone.halfD) / (zone.halfD * 2)) * h;
+
+      // NPCs & Portals (Sky Blue)
+      radarCtx.fillStyle = '#38bdf8';
+      npcs.forEach(n => { radarCtx.fillRect(toRadarX(n.x) - 1.5, toRadarY(n.z) - 1.5, 3, 3); });
+      portals.forEach(p => { radarCtx.fillRect(toRadarX(p.x) - 2, toRadarY(p.z) - 2, 4, 4); });
+
+      // Monsters (Rose / Amber for Boss)
+      monsters.forEach(m => {
+        if (m.hp <= 0) return;
+        radarCtx.fillStyle = m.isBoss ? '#fbbf24' : '#f43f5e';
+        const sz = m.isBoss ? 4 : 2.5;
+        radarCtx.fillRect(toRadarX(m.x) - sz / 2, toRadarY(m.z) - sz / 2, sz, sz);
+      });
+
+      // Player (Emerald Green)
+      radarCtx.fillStyle = '#34d399';
+      radarCtx.beginPath();
+      radarCtx.arc(toRadarX(player.x), toRadarY(player.z), 3, 0, Math.PI * 2);
+      radarCtx.fill();
+    }
+
+    function updateWorld(dt, now) {
+      const zone = ZONES[player.zoneId];
+
+      // Update DPS Meter every frame
+      recentDamages = recentDamages.filter(d => now - d.time <= 3000);
+      const totalDps = Math.round(recentDamages.reduce((acc, cur) => acc + cur.dmg, 0) / 3);
+      const dpsEl = document.getElementById('hudDpsValue');
+      if (dpsEl) dpsEl.textContent = `${totalDps.toLocaleString()}/วิ`;
+
+      // Cooldowns & Buff Timers
+      if (attackCooldown > 0) attackCooldown -= dt;
+      if (swingAnim > 0) swingAnim -= dt;
+
+      if (overdriveTimer > 0) {
+        overdriveTimer -= dt;
+        if (overdriveTimer <= 0) {
+          overdriveTimer = 0;
+          recalcStats(false);
+          updateHUD();
+        }
+      }
+
+      if (skillCooldown > 0) {
+        skillCooldown = Math.max(0, skillCooldown - dt);
+        const overlay = document.getElementById('skillCooldownOverlay');
+        if (skillCooldown > 0) {
+          overlay.classList.remove('hidden');
+          overlay.textContent = `${skillCooldown.toFixed(1)}s`;
+        } else {
+          overlay.classList.add('hidden');
+        }
+      }
+
+      if (qSkillCooldown > 0) {
+        qSkillCooldown = Math.max(0, qSkillCooldown - dt);
+        const ov = document.getElementById('qSkillCdOverlay');
+        if (qSkillCooldown > 0) { ov.classList.remove('hidden'); ov.textContent = `${qSkillCooldown.toFixed(1)}s`; }
+        else ov.classList.add('hidden');
+      }
+
+      if (eSkillCooldown > 0) {
+        eSkillCooldown = Math.max(0, eSkillCooldown - dt);
+        const ov = document.getElementById('eSkillCdOverlay');
+        if (eSkillCooldown > 0) { ov.classList.remove('hidden'); ov.textContent = `${eSkillCooldown.toFixed(1)}s`; }
+        else ov.classList.add('hidden');
+      }
+
+      // Passive HP/SP Regen
+      regenTimer += dt;
+      if (regenTimer >= 2.0) {
+        regenTimer = 0;
+        if (player.hp < derived.maxHp) player.hp = Math.min(derived.maxHp, player.hp + Math.max(2, Math.floor(derived.maxHp * 0.03)));
+        if (player.sp < derived.maxSp) player.sp = Math.min(derived.maxSp, player.sp + Math.max(2, Math.floor(derived.maxSp * 0.05)));
+        updateHUD();
+      }
+
+      autoSaveTimer += dt;
+      if (autoSaveTimer >= 20) {
+        autoSaveTimer = 0;
+        saveGame(false);
+      }
+
+      if (btsTrainMesh) {
+        btsTrainMesh.position.x += 18 * dt;
+        if (btsTrainMesh.position.x > 48) btsTrainMesh.position.x = -48;
+      }
+
+      // Auto-Battle AI
+      if (autoBotEnabled) {
+        if (player.hp < derived.maxHp * 0.45) useConsumable('hp_pot');
+        if (!targetMonster || targetMonster.hp <= 0) {
+          targetMonster = getClosestMonster(30);
+        }
+        if (targetMonster) {
+          const d = Math.hypot(targetMonster.x - player.x, targetMonster.z - player.z);
+          if (d <= 6.5) {
+            if (qSkillCooldown <= 0 && player.sp >= 12) useExtraSkill('overdrive');
+            if (skillCooldown <= 0 && player.sp >= JOBS[player.job].skill.spCost) useClassSkill();
+            if (eSkillCooldown <= 0 && player.sp >= 20) useExtraSkill('meteor');
+          }
+        }
+      }
+
+      // Player Movement
+      let moveX = 0, moveZ = 0;
+      if (keys['KeyW'] || keys['ArrowUp']) moveZ -= 1;
+      if (keys['KeyS'] || keys['ArrowDown']) moveZ += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+
+      let isMoving = false;
+      if (moveX !== 0 || moveZ !== 0) {
+        targetPos3D = null;
+        const len = Math.hypot(moveX, moveZ);
+        const nx = moveX / len;
+        const nz = moveZ / len;
+        player.x += nx * derived.moveSpeed * dt;
+        player.z += nz * derived.moveSpeed * dt;
+        player3D.root.rotation.y = Math.atan2(nx, nz);
+        isMoving = true;
+      } else if (targetMonster && targetMonster.hp > 0) {
+        const dx = targetMonster.x - player.x;
+        const dz = targetMonster.z - player.z;
+        const dist = Math.hypot(dx, dz);
+        const atkRange = 2.6 + targetMonster.radius;
+        player3D.root.rotation.y = Math.atan2(dx, dz);
+
+        if (dist > atkRange) {
+          player.x += (dx / dist) * derived.moveSpeed * dt;
+          player.z += (dz / dist) * derived.moveSpeed * dt;
+          isMoving = true;
+        } else if (attackCooldown <= 0) {
+          performBasicAttack(targetMonster);
+        }
+      } else if (targetPos3D) {
+        const dx = targetPos3D.x - player.x;
+        const dz = targetPos3D.z - player.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist <= 0.4) {
+          const cb = targetPos3D.onArrive;
+          targetPos3D = null;
+          if (cb) cb();
+        } else {
+          player3D.root.rotation.y = Math.atan2(dx, dz);
+          player.x += (dx / dist) * derived.moveSpeed * dt;
+          player.z += (dz / dist) * derived.moveSpeed * dt;
+          isMoving = true;
+        }
+      }
+
+      player.x = Math.max(-zone.halfW + 1.5, Math.min(zone.halfW - 1.5, player.x));
+      player.z = Math.max(-zone.halfD + 7.2, Math.min(zone.halfD - 4.2, player.z));
+      player3D.root.position.set(player.x, 0, player.z);
+
+      // Animate Articulated 3D Limbs & Fashion Wings
+      if (isMoving) {
+        walkCycle += dt * 13;
+        player3D.leftLegPivot.rotation.x = Math.sin(walkCycle) * 0.65;
+        player3D.rightLegPivot.rotation.x = -Math.sin(walkCycle) * 0.65;
+        player3D.leftArmPivot.rotation.x = -Math.sin(walkCycle) * 0.55;
+        if (swingAnim <= 0) player3D.rightArmPivot.rotation.x = Math.sin(walkCycle) * 0.55;
+        player3D.rig.position.y = Math.abs(Math.sin(walkCycle * 2)) * 0.08;
+      } else {
+        player3D.leftLegPivot.rotation.x *= 0.8;
+        player3D.rightLegPivot.rotation.x *= 0.8;
+        player3D.leftArmPivot.rotation.x *= 0.8;
+        player3D.rig.position.y = Math.sin(now / 320) * 0.03;
+      }
+
+      // Wing Flapping Animation
+      if (player3D.leftWingPivot && player3D.rightWingPivot) {
+        const flap = Math.sin(now / 180) * 0.28;
+        player3D.leftWingPivot.rotation.y = 0.25 + flap;
+        player3D.rightWingPivot.rotation.y = -0.25 - flap;
+      }
+
+      if (swingAnim > 0) {
+        player3D.rightArmPivot.rotation.x = -Math.sin((swingAnim / 0.25) * Math.PI) * 1.9;
+      } else if (!isMoving) {
+        player3D.rightArmPivot.rotation.x *= 0.8;
+      }
+
+      // [NEW MMORPG] Pet Companion Follow & Auto-Loot Magnet
+      if (pet3D.root.visible) {
+        const desiredPetX = player.x - Math.sin(player3D.root.rotation.y) * 1.5 - 0.8;
+        const desiredPetZ = player.z - Math.cos(player3D.root.rotation.y) * 1.5 + 0.6;
+        const pdx = desiredPetX - pet3D.x;
+        const pdz = desiredPetZ - pet3D.z;
+        const pDist = Math.hypot(pdx, pdz);
+        if (pDist > 0.25) {
+          pet3D.x += pdx * 4.5 * dt;
+          pet3D.z += pdz * 4.5 * dt;
+          pet3D.root.rotation.y = Math.atan2(pdx, pdz);
+        }
+        pet3D.root.position.set(pet3D.x, 0, pet3D.z);
+        pet3D.rig.position.y = Math.abs(Math.sin(now / 160)) * 0.08;
+      }
+
+      // Smooth 3D Follow Camera
+      const camOffset = cameraMode === 'iso'
+        ? new THREE.Vector3(0, 17 * cameraZoom, 19 * cameraZoom)
+        : new THREE.Vector3(0, 8.5 * cameraZoom, 11.5 * cameraZoom);
+
+      const desiredCamPos = new THREE.Vector3(player.x + camOffset.x, camOffset.y, player.z + camOffset.z);
+      camera.position.lerp(desiredCamPos, 0.12);
+      camera.lookAt(player.x, 1.3, player.z - 0.5);
+
+      // Check Zone Teleport Portals
+      for (const p of portals) {
+        p.mesh.rotation.z += dt * 1.5;
+        if (Math.hypot(player.x - p.x, player.z - p.z) < 2.2) {
+          enterZone(p.targetZone, p.targetX, p.targetZ);
+          return;
+        }
+      }
+
+      // Update & Auto-Pickup Loot Drops (Expanded Radius if Pet is Active)
+      const pickupRadius = player.activePet ? 4.8 : 2.0;
+      for (let i = lootDrops.length - 1; i >= 0; i--) {
+        const drop = lootDrops[i];
+        drop.life -= dt;
+        drop.mesh.rotation.y += dt * 2.5;
+        drop.mesh.position.y = 0.55 + Math.sin(now / 220 + i) * 0.12;
+
+        if (drop.life <= 0) {
+          entitiesGroup.remove(drop.mesh);
+          drop.labelEl.remove();
+          lootDrops.splice(i, 1);
+          continue;
+        }
+        if (Math.hypot(player.x - drop.x, player.z - drop.z) < pickupRadius) {
+          collectLoot(i);
+        }
+      }
+
+      // Update Monsters 3D AI & Animations
+      for (let i = monsters.length - 1; i >= 0; i--) {
+        const m = monsters[i];
+        if (m.hp <= 0) {
+          monsters.splice(i, 1);
+          continue;
+        }
+
+        if (m.hurtFlash > 0) {
+          m.hurtFlash -= dt;
+          m.meshObj.mainMat.emissive.setHex(0xffffff);
+          m.meshObj.mainMat.emissiveIntensity = 0.7;
+        } else {
+          m.meshObj.mainMat.emissive.setHex(m.modelType === 'ghost' ? 0x6b21a8 : 0x000000);
+          m.meshObj.mainMat.emissiveIntensity = m.modelType === 'ghost' ? 0.5 : 0;
+        }
+
+        if (m.stunTimer > 0) {
+          m.stunTimer -= dt;
+          continue;
+        }
+        if (m.atkTimer > 0) m.atkTimer -= dt;
+
+        const dx = player.x - m.x;
+        const dz = player.z - m.z;
+        const distToPlayer = Math.hypot(dx, dz);
+
+        if (distToPlayer <= m.aggroRange || m.aggroed) {
+          if (Math.hypot(m.x - m.homeX, m.z - m.homeZ) > 22) {
+            m.aggroed = false;
+          } else if (distToPlayer > m.radius + 1.4) {
+            m.x += (dx / distToPlayer) * m.speed * dt;
+            m.z += (dz / distToPlayer) * m.speed * dt;
+            m.meshObj.root.rotation.y = Math.atan2(dx, dz);
+            m.meshObj.rig.position.y = Math.abs(Math.sin(now / 120 + i)) * 0.12;
+          } else if (m.atkTimer <= 0) {
+            m.atkTimer = 1.45;
+            m.meshObj.root.rotation.y = Math.atan2(dx, dz);
+            const dmg = Math.max(1, Math.floor(m.atk - derived.def * 0.65));
+            player.hp = Math.max(0, player.hp - dmg);
+            spawnFloating3DText(player.x, 2.5, player.z, `-${dmg}`, '#f87171', 15);
+            updateHUD();
+
+            if (player.hp <= 0) {
+              handlePlayerRespawn();
+              return;
+            }
+          }
+        } else {
+          m.wanderTimer -= dt;
+          if (m.wanderTimer <= 0) {
+            m.wanderTimer = 2.5 + Math.random() * 3;
+            m.wanderTarget = {
+              x: Math.max(-zone.halfW + 3, Math.min(zone.halfW - 3, m.homeX + (Math.random() * 7 - 3.5))),
+              z: Math.max(-zone.halfD + 8, Math.min(zone.halfD - 5, m.homeZ + (Math.random() * 7 - 3.5)))
+            };
+          }
+          if (m.wanderTarget) {
+            const wx = m.wanderTarget.x - m.x;
+            const wz = m.wanderTarget.z - m.z;
+            const wd = Math.hypot(wx, wz);
+            if (wd > 0.3) {
+              m.x += (wx / wd) * (m.speed * 0.4) * dt;
+              m.z += (wz / wd) * (m.speed * 0.4) * dt;
+              m.meshObj.root.rotation.y = Math.atan2(wx, wz);
+            }
+          }
+        }
+
+        m.meshObj.root.position.set(m.x, 0, m.z);
+        m.hpFillEl.style.width = `${Math.max(0, (m.hp / m.maxHp) * 100)}%`;
+      }
+
+      // Update 3D Skill & Spark Effects
+      for (let i = activeEffects3D.length - 1; i >= 0; i--) {
+        const fx = activeEffects3D[i];
+        fx.life -= dt;
+        if (fx.life <= 0) {
+          fxGroup.remove(fx.mesh);
+          activeEffects3D.splice(i, 1);
+          continue;
+        }
+        if (fx.type === 'ring') {
+          const p = 1 - (fx.life / fx.maxLife);
+          const s = 1 + (fx.maxRadius - 1) * p;
+          fx.mesh.scale.set(s, s, 1);
+          fx.mesh.material.opacity = 1 - p;
+        } else if (fx.type === 'spark') {
+          fx.mesh.position.x += fx.vx * dt;
+          fx.mesh.position.y += fx.vy * dt;
+          fx.mesh.position.z += fx.vz * dt;
+          fx.vy -= 12 * dt;
+        }
+      }
+    }
+
+    function updateProjectedOverlays() {
+      // Project Player Title Overhead
+      const pPos = projectToScreen(player.x, 3.25, player.z);
+      if (pPos) {
+        playerOverheadEl.style.display = 'flex';
+        playerOverheadEl.style.left = `${pPos.x}px`;
+        playerOverheadEl.style.top = `${pPos.y}px`;
+      } else {
+        playerOverheadEl.style.display = 'none';
+      }
+
+      // Project Pet Label
+      if (pet3D.root.visible) {
+        const petPos = projectToScreen(pet3D.x, 1.5, pet3D.z);
+        if (petPos) {
+          petLabelEl.style.display = 'block';
+          petLabelEl.style.left = `${petPos.x}px`;
+          petLabelEl.style.top = `${petPos.y}px`;
+        } else {
+          petLabelEl.style.display = 'none';
+        }
+      }
+
+      npcs.forEach(npc => {
+        const pos = projectToScreen(npc.x, 3.1, npc.z);
+        if (pos) {
+          npc.labelEl.style.display = 'block';
+          npc.labelEl.style.left = `${pos.x}px`;
+          npc.labelEl.style.top = `${pos.y}px`;
+        } else {
+          npc.labelEl.style.display = 'none';
+        }
+      });
+
+      portals.forEach(p => {
+        const pos = projectToScreen(p.x, 1.5, p.z);
+        if (pos) {
+          p.labelEl.style.display = 'block';
+          p.labelEl.style.left = `${pos.x}px`;
+          p.labelEl.style.top = `${pos.y}px`;
+        } else {
+          p.labelEl.style.display = 'none';
+        }
+      });
+
+      monsters.forEach(m => {
+        const pos = projectToScreen(m.x, 3.1 * (m.scale || 1), m.z);
+        if (pos) {
+          m.hudEl.style.display = 'flex';
+          m.hudEl.style.left = `${pos.x}px`;
+          m.hudEl.style.top = `${pos.y}px`;
+        } else {
+          m.hudEl.style.display = 'none';
+        }
+      });
+
+      lootDrops.forEach(d => {
+        const pos = projectToScreen(d.x, 1.3, d.z);
+        if (pos) {
+          d.labelEl.style.display = 'block';
+          d.labelEl.style.left = `${pos.x}px`;
+          d.labelEl.style.top = `${pos.y}px`;
+        } else {
+          d.labelEl.style.display = 'none';
+        }
+      });
+    }
+
+    function handlePlayerRespawn() {
+      addLog('💫 คุณหมดสติ! พี่วินมอเตอร์ไซค์พากลับมาส่งที่จุดเริ่มต้นของโซน', 'text-rose-400 font-bold');
+      const zone = ZONES[player.zoneId];
+      player.x = zone.spawnX;
+      player.z = zone.spawnZ;
+      player3D.root.position.set(player.x, 0, player.z);
+      player.hp = Math.floor(derived.maxHp * 0.6);
+      player.sp = Math.floor(derived.maxSp * 0.6);
+      targetMonster = null;
+      targetPos3D = null;
+      updateHUD();
+    }
+
+    // =========================================================================
+    // 15. INITIALIZE ON WINDOW LOAD
+    // =========================================================================
+    window.onload = function () {
+      recalcStats(false);
+      updatePlayer3DAppearance();
+      updatePet3DAppearance();
+      enterZone(player.zoneId, player.x, player.z);
+      updateAllUI();
+      addLog('🇹🇭 ยินดีต้อนรับสู่ Bangkok Online 3D! เพิ่มระบบปีก 3D, สัตว์เลี้ยง [P], สกิล [Q]/[E] และเควสต์ [L] แล้ว!', 'text-amber-300 font-bold');
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
